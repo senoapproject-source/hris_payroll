@@ -1,0 +1,205 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft, User, Phone, Mail, Calendar } from "lucide-react";
+import { prisma } from "@/lib/db";
+import { hasAnyRole, requireSession } from "@/lib/auth";
+import { decryptSensitive, maskSensitive } from "@/lib/crypto";
+import { formatDateID } from "@/lib/format";
+import { AppShell } from "@/components/AppShell";
+import {
+  EmployeeDetailManager,
+  type ClientWithContracts,
+} from "@/components/employees/EmployeeDetailManager";
+
+export const dynamic = "force-dynamic";
+
+export default async function EmployeeDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const session = await requireSession(["admin", "hr", "finance", "manajer"]);
+  const canEdit = hasAnyRole(session, ["admin", "hr"]);
+
+  const { id: rawId } = await params;
+  let employeeId: bigint;
+  try {
+    employeeId = BigInt(rawId);
+  } catch {
+    notFound();
+  }
+
+  const [emp, rawClients] = await Promise.all([
+    prisma.employee.findFirst({
+      where: { id: employeeId, deletedAt: null },
+      include: {
+        placements: {
+          orderBy: { startDate: "desc" },
+          include: {
+            client: { select: { code: true, name: true } },
+            contract: { select: { contractNo: true } },
+          },
+        },
+        employmentContracts: { orderBy: { startDate: "desc" } },
+        positionHistory: { orderBy: { effectiveDate: "desc" } },
+      },
+    }),
+    prisma.client.findMany({
+      where: { deletedAt: null, status: "aktif", contracts: { some: {} } },
+      orderBy: { name: "asc" },
+      include: {
+        contracts: {
+          orderBy: { endDate: "desc" },
+          select: { id: true, contractNo: true, endDate: true },
+        },
+      },
+    }),
+  ]);
+
+  if (!emp) {
+    notFound();
+  }
+
+  const ktpPlain = decryptSensitive(emp.ktpNumber);
+  const npwpPlain = emp.npwp ? decryptSensitive(emp.npwp) : null;
+  const bankPlain = emp.bankAccountNo ? decryptSensitive(emp.bankAccountNo) : null;
+  const bpjsKesPlain = emp.bpjsKesNo ? decryptSensitive(emp.bpjsKesNo) : null;
+  const bpjsTkPlain = emp.bpjsTkNo ? decryptSensitive(emp.bpjsTkNo) : null;
+
+  const clients: ClientWithContracts[] = rawClients.map((c) => ({
+    id: c.id.toString(),
+    code: c.code,
+    name: c.name,
+    contracts: c.contracts.map((ct) => ({
+      id: ct.id.toString(),
+      contractNo: ct.contractNo,
+      endDate: ct.endDate.toISOString(),
+    })),
+  }));
+
+  return (
+    <AppShell
+      session={session}
+      breadcrumb={`Beranda / Karyawan / ${emp.fullName}`}
+    >
+      <div className="mx-auto max-w-6xl space-y-6">
+        <div>
+          <Link
+            href="/karyawan"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Kembali ke Database Karyawan</span>
+          </Link>
+
+          <div className="mt-3 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+            <div className="flex items-start gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-white">
+                <User className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-2xl font-semibold text-zinc-900">
+                    {emp.fullName}
+                  </h1>
+                  <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-xs font-semibold text-zinc-700">
+                    {emp.nik}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${
+                      emp.status === "aktif"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-zinc-100 text-zinc-600"
+                    }`}
+                  >
+                    {emp.status}
+                  </span>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-4 text-xs text-zinc-500">
+                  <span className="inline-flex items-center gap-1">
+                    <Calendar className="h-3.5 w-3.5" />
+                    Masuk {formatDateID(emp.hireDate)}
+                  </span>
+                  <span>PTKP: {emp.ptkpStatus}</span>
+                  <span>
+                    BPJS: {bpjsKesPlain && bpjsTkPlain ? "Lengkap" : "Belum lengkap"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3 text-xs text-zinc-600">
+              {emp.phone && (
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5">
+                  <Phone className="h-3.5 w-3.5 text-zinc-400" />
+                  {emp.phone}
+                </span>
+              )}
+              {emp.email && (
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5">
+                  <Mail className="h-3.5 w-3.5 text-zinc-400" />
+                  {emp.email}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <EmployeeDetailManager
+          employeeId={emp.id.toString()}
+          sensitive={{
+            ktpMasked: maskSensitive(ktpPlain, 4),
+            ktpPlain: canEdit ? ktpPlain : null,
+            npwpMasked: npwpPlain ? maskSensitive(npwpPlain, 4) : null,
+            npwpPlain: canEdit ? npwpPlain : null,
+            bankName: emp.bankName,
+            bankAccountMasked: bankPlain ? maskSensitive(bankPlain, 4) : null,
+            bankAccountPlain: canEdit ? bankPlain : null,
+            bpjsKesMasked: bpjsKesPlain ? maskSensitive(bpjsKesPlain, 4) : null,
+            bpjsKesPlain: canEdit ? bpjsKesPlain : null,
+            bpjsTkMasked: bpjsTkPlain ? maskSensitive(bpjsTkPlain, 4) : null,
+            bpjsTkPlain: canEdit ? bpjsTkPlain : null,
+          }}
+          compensation={{
+            baseSalary: emp.baseSalary !== null ? emp.baseSalary.toString() : null,
+            allowancePosition:
+              emp.allowancePosition !== null
+                ? emp.allowancePosition.toString()
+                : null,
+            allowanceTransport:
+              emp.allowanceTransport !== null
+                ? emp.allowanceTransport.toString()
+                : null,
+            allowanceMeal:
+              emp.allowanceMeal !== null ? emp.allowanceMeal.toString() : null,
+          }}
+          placements={emp.placements.map((p) => ({
+            id: p.id.toString(),
+            clientName: p.client.name,
+            clientCode: p.client.code,
+            contractNo: p.contract.contractNo,
+            location: p.location,
+            position: p.position,
+            startDate: p.startDate.toISOString(),
+            endDate: p.endDate?.toISOString() || null,
+            status: p.status,
+          }))}
+          contracts={emp.employmentContracts.map((c) => ({
+            id: c.id.toString(),
+            contractNo: c.contractNo,
+            contractType: c.contractType,
+            startDate: c.startDate.toISOString(),
+            endDate: c.endDate?.toISOString() || null,
+          }))}
+          positionHistory={emp.positionHistory.map((h) => ({
+            id: h.id.toString(),
+            position: h.position,
+            effectiveDate: h.effectiveDate.toISOString(),
+          }))}
+          clients={clients}
+          canEdit={canEdit}
+        />
+      </div>
+    </AppShell>
+  );
+}
