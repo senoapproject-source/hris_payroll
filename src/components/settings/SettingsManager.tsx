@@ -17,6 +17,7 @@ import {
   Check,
   Pencil,
   Lock,
+  Mail,
 } from "lucide-react";
 import { formatDateID } from "@/lib/format";
 import type { NumberingConfig, NumberingKey } from "@/lib/numbering";
@@ -123,10 +124,40 @@ export function SettingsManager({
   const [company, setCompany] = useState<CompanyProfile>(initialCompanyProfile);
   const [editingCompany, setEditingCompany] = useState(false);
   const [companySaving, setCompanySaving] = useState(false);
+  const [sendingVerify, setSendingVerify] = useState(false);
   const [companyMessage, setCompanyMessage] = useState<{
     type: "ok" | "err";
     text: string;
   } | null>(null);
+
+  async function handleSendCompanyVerify() {
+    setCompanyMessage(null);
+    setSendingVerify(true);
+    try {
+      const res = await fetch("/api/settings/company/verify", {
+        method: "POST",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setCompanyMessage({
+          type: "err",
+          text: json.error || "Gagal mengirim email verifikasi.",
+        });
+      } else {
+        setCompanyMessage({
+          type: "ok",
+          text: json.message || "Email verifikasi terkirim.",
+        });
+      }
+    } catch {
+      setCompanyMessage({
+        type: "err",
+        text: "Tidak dapat terhubung ke server.",
+      });
+    } finally {
+      setSendingVerify(false);
+    }
+  }
 
   const [selectedNumKey, setSelectedNumKey] =
     useState<NumberingKey>("nik_format");
@@ -479,6 +510,19 @@ export function SettingsManager({
                       ? "Email Terverifikasi"
                       : "Email Belum Diverifikasi"}
                   </span>
+                  {isAdmin && !company.emailVerified && !editingCompany && (
+                    <button
+                      type="button"
+                      disabled={sendingVerify}
+                      onClick={handleSendCompanyVerify}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      <span>
+                        {sendingVerify ? "Mengirim..." : "Kirim Verifikasi"}
+                      </span>
+                    </button>
+                  )}
                   {isAdmin && !editingCompany && (
                     <button
                       type="button"

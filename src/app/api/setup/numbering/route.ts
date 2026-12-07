@@ -13,6 +13,7 @@ import {
   type NumberingConfig,
 } from "@/lib/numbering";
 import { COMPANY_PROFILE_KEY, companyProfileSchema } from "@/lib/company";
+import { sendCompanyVerificationEmail } from "@/lib/company-verification";
 
 const singleRuleSchema = z.object({
   prefix: z
@@ -143,7 +144,17 @@ export async function POST(req: NextRequest) {
         },
         tx
       );
+      return;
     });
+
+    // Kirim email verifikasi profil perusahaan otomatis via Brevo (best-effort)
+    if (companyProfile.email) {
+      await sendCompanyVerificationEmail(
+        companyProfile.email,
+        companyProfile.name,
+        req.nextUrl.origin
+      );
+    }
 
     return NextResponse.json({ ok: true });
   } catch (err) {
