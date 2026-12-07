@@ -123,6 +123,7 @@ const createEmployeeSchema = z.object({
   allowanceTransport: z.union([z.string(), z.number()]).optional().nullable(),
   allowanceMeal: z.union([z.string(), z.number()]).optional().nullable(),
   status: z.enum(["aktif", "nonaktif", "resign"]).default("aktif"),
+  createLoginAccount: z.boolean().default(false),
   accountRole: z
     .enum(["karyawan", "hr", "finance", "marketing", "manajer"])
     .default("karyawan"),
@@ -278,7 +279,11 @@ export async function POST(req: NextRequest) {
       ? parsed.data.email.trim().toLowerCase()
       : null;
 
-    if (normalizedEmail) {
+    const shouldCreateLogin = Boolean(
+      parsed.data.createLoginAccount && normalizedEmail
+    );
+
+    if (shouldCreateLogin && normalizedEmail) {
       const existingUser = await prisma.user.findUnique({
         where: { email: normalizedEmail },
         select: { id: true },
@@ -299,7 +304,7 @@ export async function POST(req: NextRequest) {
       null;
 
     const hireDate = new Date(`${parsed.data.hireDate}T00:00:00.000Z`);
-    const randomPasswordHash = normalizedEmail
+    const randomPasswordHash = shouldCreateLogin
       ? await bcrypt.hash(crypto.randomBytes(24).toString("hex"), 12)
       : null;
 
@@ -476,7 +481,7 @@ export async function POST(req: NextRequest) {
           fullName: result.emp.fullName,
           status: result.emp.status,
           email: normalizedEmail,
-          accountRole: normalizedEmail ? parsed.data.accountRole : null,
+          accountRole: shouldCreateLogin ? parsed.data.accountRole : null,
           activationUrl,
           emailSent,
         },

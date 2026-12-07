@@ -90,6 +90,7 @@ interface EmployeeFormState {
   allowanceMeal: string;
   hireDate: string;
   status: "aktif" | "nonaktif" | "resign";
+  createLoginAccount: boolean;
   accountRole: "karyawan" | "hr" | "finance" | "marketing" | "manajer";
   createInitialContract: boolean;
   contractType: "PKWT" | "PKWTT";
@@ -131,6 +132,7 @@ const EMPTY_FORM: EmployeeFormState = {
   allowanceMeal: "",
   hireDate: new Date().toISOString().slice(0, 10),
   status: "aktif",
+  createLoginAccount: false,
   accountRole: "karyawan",
   createInitialContract: false,
   contractType: "PKWT",
@@ -241,6 +243,7 @@ export function EmployeesManager({
           : emp.status === "nonaktif"
           ? "nonaktif"
           : "aktif",
+      createLoginAccount: false,
       accountRole: "karyawan",
       createInitialContract: false,
       contractType: "PKWT",
@@ -279,6 +282,7 @@ export function EmployeesManager({
         payload.bankAccountNo = form.bankAccountNo || null;
         payload.bpjsKesNo = form.bpjsKesNo || null;
         payload.bpjsTkNo = form.bpjsTkNo || null;
+        payload.createLoginAccount = form.createLoginAccount;
         payload.accountRole = form.accountRole;
         if (form.createInitialContract) {
           payload.initialContract = {
@@ -834,10 +838,10 @@ export function EmployeesManager({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-medium text-zinc-700">
-                    Email {!editingId ? "(isi agar akun login otomatis dibuat)" : ""}
+                    Email (Opsional)
                   </label>
                   <input
                     type="email"
@@ -848,32 +852,57 @@ export function EmployeesManager({
                     className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none"
                   />
                 </div>
-                  {!editingId && (
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-700">
-                      Role Akun Login
+                {!editingId && (
+                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-800">
+                      <input
+                        type="checkbox"
+                        checked={form.createLoginAccount}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            createLoginAccount: e.target.checked,
+                          })
+                        }
+                        className="rounded border-zinc-300"
+                      />
+                      <span>
+                        Sekalian buatkan akun login &amp; kirim email aktivasi (opsional)
+                      </span>
                     </label>
-                    <select
-                      value={form.accountRole}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          accountRole: e.target.value as
-                            | "karyawan"
-                            | "hr"
-                            | "finance"
-                            | "marketing"
-                            | "manajer",
-                        })
-                      }
-                      className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none"
-                    >
-                      <option value="karyawan">Karyawan (Portal Mandiri)</option>
-                      <option value="marketing">Marketing</option>
-                      <option value="hr">HRD / Personalia</option>
-                      <option value="finance">Finance &amp; Payroll</option>
-                      <option value="manajer">Manajer</option>
-                    </select>
+                    {form.createLoginAccount && (
+                      <div className="mt-3">
+                        <label className="block text-xs font-medium text-zinc-700">
+                          Role Akun Login
+                        </label>
+                        <select
+                          value={form.accountRole}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              accountRole: e.target.value as
+                                | "karyawan"
+                                | "hr"
+                                | "finance"
+                                | "marketing"
+                                | "manajer",
+                            })
+                          }
+                          className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none"
+                        >
+                          <option value="karyawan">Karyawan (Portal Mandiri)</option>
+                          <option value="marketing">Marketing</option>
+                          <option value="hr">HRD / Personalia</option>
+                          <option value="finance">Finance &amp; Payroll</option>
+                          <option value="manajer">Manajer</option>
+                        </select>
+                        {!form.email.trim() && (
+                          <p className="mt-1 text-[11px] text-amber-700">
+                            Isi kolom Email di atas agar akun login &amp; tautan aktivasi dapat dibuat.
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
