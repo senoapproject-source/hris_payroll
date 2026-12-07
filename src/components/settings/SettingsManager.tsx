@@ -28,9 +28,7 @@ import {
   formatNpwpInput,
   formatOfficePhoneInput,
   formatWhatsAppInput,
-  isStrongPassword,
 } from "@/lib/input-format";
-import { PasswordChecklist } from "@/components/common/PasswordChecklist";
 import {
   PayrollRulesPanel,
   type RuleVersionItem,
@@ -178,8 +176,6 @@ export function SettingsManager({
   const [modalOpen, setModalOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [selectedRoles, setSelectedRoles] = useState<string[]>(["hr"]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -337,14 +333,8 @@ export function SettingsManager({
   async function handleCreateUser(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!isStrongPassword(password)) {
-      setError(
-        "Kata sandi wajib minimal 8 karakter, huruf besar, huruf kecil, angka, dan simbol."
-      );
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError("Verifikasi kata sandi tidak cocok.");
+    if (selectedRoles.length === 0) {
+      setError("Pilih minimal 1 role akses.");
       return;
     }
     setSaving(true);
@@ -355,7 +345,6 @@ export function SettingsManager({
         body: JSON.stringify({
           name,
           email,
-          password,
           roleCodes: selectedRoles,
         }),
       });
@@ -367,10 +356,17 @@ export function SettingsManager({
       }
       setModalOpen(false);
       setSaving(false);
+      if (data.data?.activationUrl) {
+        setResetLinkInfo({
+          userName: data.data.emailSent
+            ? `${data.data.name} (undangan terkirim ke ${data.data.email})`
+            : data.data.name,
+          url: data.data.activationUrl,
+        });
+        setCopiedReset(false);
+      }
       setName("");
       setEmail("");
-      setPassword("");
-      setConfirmPassword("");
       setSelectedRoles(["hr"]);
       router.refresh();
     } catch {
@@ -1229,44 +1225,10 @@ export function SettingsManager({
                   placeholder="rina@perusahaan.com"
                   className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none"
                 />
+                <p className="mt-1 text-[11px] text-zinc-500">
+                  Tautan aktivasi &amp; buat kata sandi (berlaku 24 jam) akan otomatis dikirim ke email ini.
+                </p>
               </div>
-
-              <div>
-                <label className="block text-xs font-medium text-zinc-700">
-                  Kata Sandi Awal *
-                </label>
-                <input
-                  type="password"
-                  name="new_user_password"
-                  autoComplete="new-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Contoh: Hris@2026"
-                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-zinc-700">
-                  Verifikasi Kata Sandi *
-                </label>
-                <input
-                  type="password"
-                  name="new_user_confirm_password"
-                  autoComplete="new-password"
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Ketik ulang kata sandi"
-                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none"
-                />
-              </div>
-
-              <PasswordChecklist
-                password={password}
-                confirmPassword={confirmPassword}
-              />
 
               <div>
                 <label className="block text-xs font-medium text-zinc-700">
@@ -1300,15 +1262,10 @@ export function SettingsManager({
                 </button>
                 <button
                   type="submit"
-                  disabled={
-                    saving ||
-                    selectedRoles.length === 0 ||
-                    !isStrongPassword(password) ||
-                    password !== confirmPassword
-                  }
+                  disabled={saving || selectedRoles.length === 0}
                   className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60"
                 >
-                  {saving ? "Menyimpan..." : "Simpan Pengguna"}
+                  {saving ? "Mengirim Undangan..." : "Simpan & Kirim Undangan"}
                 </button>
               </div>
             </form>

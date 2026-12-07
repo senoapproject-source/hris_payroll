@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
@@ -5,19 +6,16 @@ import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
-import { isStrongPassword } from "@/lib/input-format";
+import { createPasswordResetToken } from "@/lib/tokens";
+import {
+  getPublicAppUrl,
+  sendBrevoEmail,
+  wrapEmailLayout,
+} from "@/lib/email";
 
 const createUserSchema = z.object({
   name: z.string().trim().min(2, "Nama wajib diisi").max(120),
   email: z.string().trim().email("Format email tidak valid").max(160),
-  password: z
-    .string()
-    .min(8, "Kata sandi minimal 8 karakter")
-    .max(100)
-    .refine(
-      isStrongPassword,
-      "Kata sandi wajib mengandung huruf besar, huruf kecil, angka, dan simbol."
-    ),
   roleCodes: z
     .array(z.enum(["admin", "hr", "finance", "marketing", "manajer", "karyawan"]))
     .min(1, "Pilih minimal 1 role"),
@@ -62,42 +60,78 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Role tidak ditemukan." }, { status: 400 });
     }
 
-    const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+    // Password acak sementara — pengguna wajib mengatur kata sandi sendiri lewat tautan aktivasi 24 jam
+    const passwordHash = await bcrypt.hash(
+      crypto.randomBytes(24).toString("hex"),
+      12
+    );
     const ipAddress =
       req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||
       null;
 
-    const created = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          name: parsed.data.name,
-          email,
-          passwordHash,
-          isActive: true,
-          userRoles: {
-            create: roles.map((r) => ({ roleId: r.id })),
+    const { user: created, activationToken } = await prisma.$transaction(
+      async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            name: parsed.data.name,
+            email,
+            passwordHash,
+            isActive: true,
+            userRoles: {
+              create: roles.map((r) => ({ roleId: r.id })),
+            },
           },
-        },
-      });
+        });
 
-      await recordAuditLog(
-        {
-          userId: session.id,
-          action: "CREATE",
-          entity: "users",
-          entityId: user.id,
-          after: {
-            name: user.name,
-            email: user.email,
-            roles: parsed.data.roleCodes,
+        const tokenObj = await createPasswordResetToken(
+          user.id,
+          tx,
+          24 * 60 * 60 * 1000
+        );
+
+        await recordAuditLog(
+          {
+            userId: session.id,
+            action: "CREATE",
+            entity: "users",
+            entityId: user.id,
+            after: {
+              name: user.name,
+              email: user.email,
+              roles: parsed.data.roleCodes,
+            },
+            ipAddress,
           },
-          ipAddress,
-        },
-        tx
-      );
+          tx
+        );
 
-      return user;
+        return { user, activationToken: tokenObj.rawToken };
+      }
+    );
+
+    const activationUrl = `${getPublicAppUrl(req.nextUrl.origin)}/reset-password?token=${activationToken}`;
+    const rolesLabel = parsed.data.roleCodes.map((r) => r.toUpperCase()).join(", ");
+
+    const mailRes = await sendBrevoEmail({
+      toEmail: created.email,
+      toName: created.name,
+      subject: "Undangan Aktivasi Akun — HRIS & Payroll",
+      htmlContent: wrapEmailLayout(
+        "Aktivasi Akun Pengguna Baru",
+        `
+          <p>Halo <strong>${created.name}</strong>,</p>
+          <p>Administrator telah membuatkan akun untuk Anda di sistem <strong>HRIS &amp; Payroll</strong>:</p>
+          <ul style="padding-left: 18px; color: #3f3f46;">
+            <li><strong>Email Login:</strong> ${created.email}</li>
+            <li><strong>Role Akses:</strong> ${rolesLabel}</li>
+          </ul>
+          <p>Silakan klik tombol di bawah ini untuk membuat kata sandi dan mengaktifkan akun Anda (tautan berlaku <strong>24 jam</strong>):</p>
+          <p style="margin: 22px 0;">
+            <a href="${activationUrl}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600;font-size:13px;">Aktifkan Akun &amp; Buat Password</a>
+          </p>
+        `
+      ),
     });
 
     return NextResponse.json(
@@ -106,6 +140,8 @@ export async function POST(req: NextRequest) {
           id: created.id.toString(),
           name: created.name,
           email: created.email,
+          activationUrl,
+          emailSent: mailRes.sent,
         },
       },
       { status: 201 }
