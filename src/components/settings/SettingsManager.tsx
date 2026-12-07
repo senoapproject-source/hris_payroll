@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Plus,
@@ -38,9 +39,17 @@ export interface UserItem {
   id: string;
   name: string;
   email: string;
+  employeeNik: string | null;
   isActive: boolean;
   lastLoginAt: string | null;
   roles: string[];
+}
+
+export interface UnlinkedEmployeeItem {
+  id: string;
+  nik: string;
+  fullName: string;
+  email: string | null;
 }
 
 export interface AuditLogItem {
@@ -55,6 +64,8 @@ export interface AuditLogItem {
 
 interface SettingsManagerProps {
   users: UserItem[];
+  unlinkedEmployees: UnlinkedEmployeeItem[];
+  currentUserId: string;
   auditLogs: AuditLogItem[];
   ruleVersions: RuleVersionItem[];
   initialCompanyProfile: CompanyProfile;
@@ -107,6 +118,8 @@ const ROLE_OPTIONS = [
 
 export function SettingsManager({
   users,
+  unlinkedEmployees,
+  currentUserId,
   auditLogs,
   ruleVersions,
   initialCompanyProfile,
@@ -174,9 +187,12 @@ export function SettingsManager({
   } | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [selectedEmpId, setSelectedEmpId] = useState(
+    unlinkedEmployees[0]?.id || ""
+  );
+  const [email, setEmail] = useState(unlinkedEmployees[0]?.email || "");
   const [selectedRoles, setSelectedRoles] = useState<string[]>(["hr"]);
+  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -328,11 +344,43 @@ export function SettingsManager({
     setSelectedRoles([code]);
   }
 
+  function handleSelectUnlinkedEmployee(empId: string) {
+    setSelectedEmpId(empId);
+    const emp = unlinkedEmployees.find((e) => e.id === empId);
+    setEmail(emp?.email || "");
+  }
+
+  async function handleUpdateUserAccess(
+    userId: string,
+    payload: { roleCode?: string; isActive?: boolean }
+  ) {
+    setUpdatingUserId(userId);
+    try {
+      const res = await fetch(`/api/users/${userId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        window.alert(json.error || "Gagal memperbarui hak akses.");
+      } else {
+        router.refresh();
+      }
+    } finally {
+      setUpdatingUserId(null);
+    }
+  }
+
   async function handleCreateUser(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!selectedEmpId) {
+      setError("Pilih karyawan terlebih dahulu.");
+      return;
+    }
     if (selectedRoles.length === 0) {
-      setError("Pilih minimal 1 role akses.");
+      setError("Pilih tepat 1 role akses.");
       return;
     }
     setSaving(true);
@@ -341,14 +389,14 @@ export function SettingsManager({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name,
-          email,
+          employeeId: selectedEmpId,
+          email: email.trim() || undefined,
           roleCodes: selectedRoles,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Gagal menambah pengguna.");
+        setError(data.error || "Gagal mengaktifkan akun karyawan.");
         setSaving(false);
         return;
       }
@@ -363,8 +411,6 @@ export function SettingsManager({
         });
         setCopiedReset(false);
       }
-      setName("");
-      setEmail("");
       setSelectedRoles(["hr"]);
       router.refresh();
     } catch {
@@ -977,7 +1023,7 @@ export function SettingsManager({
                       Pengguna &amp; Hak Akses ({users.length})
                     </h2>
                     <p className="text-xs text-zinc-500">
-                      Role: Admin, HR, Finance, dan Manajer.
+                      Kelola role akses, status aktif, reset password, dan aktivasi akun login untuk karyawan ber-NIK.
                     </p>
                   </div>
                 </div>
@@ -986,12 +1032,15 @@ export function SettingsManager({
                     type="button"
                     onClick={() => {
                       setError(null);
+                      const first = unlinkedEmployees[0];
+                      setSelectedEmpId(first?.id || "");
+                      setEmail(first?.email || "");
                       setModalOpen(true);
                     }}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-zinc-800"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    <span>Tambah Pengguna</span>
+                    <span>Aktifkan Akun Karyawan</span>
                   </button>
                 )}
               </div>
@@ -1051,59 +1100,112 @@ export function SettingsManager({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-200">
-                    {users.map((u) => (
-                      <tr key={u.id}>
-                        <td className="px-6 py-3.5 font-medium text-zinc-900">
-                          {u.name}
-                        </td>
-                        <td className="px-4 py-3.5 text-zinc-700">{u.email}</td>
-                        <td className="px-4 py-3.5">
-                          <div className="flex flex-wrap gap-1">
-                            {u.roles.map((r) => (
-                              <span
-                                key={r}
-                                className="rounded bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-zinc-700"
-                              >
-                                {r}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-xs text-zinc-500">
-                          {u.lastLoginAt
-                            ? formatDateID(u.lastLoginAt)
-                            : "Belum pernah"}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                              u.isActive
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-zinc-100 text-zinc-600"
-                            }`}
-                          >
-                            {u.isActive ? "Aktif" : "Nonaktif"}
-                          </span>
-                        </td>
-                        {isAdmin && (
-                          <td className="whitespace-nowrap px-6 py-3.5 text-right">
-                            <button
-                              type="button"
-                              disabled={!u.isActive || resetLoadingId === u.id}
-                              onClick={() => handleGenerateResetLink(u)}
-                              className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
-                            >
-                              <KeyRound className="h-3.5 w-3.5" />
-                              <span>
-                                {resetLoadingId === u.id
-                                  ? "Membuat..."
-                                  : "Link Reset"}
-                              </span>
-                            </button>
+                    {users.map((u) => {
+                      const isSelf = u.id === currentUserId;
+                      return (
+                        <tr key={u.id}>
+                          <td className="px-6 py-3.5">
+                            <div className="font-medium text-zinc-900">
+                              {u.name}
+                            </div>
+                            {u.employeeNik ? (
+                              <div className="font-mono text-[11px] text-zinc-500">
+                                {u.employeeNik}
+                              </div>
+                            ) : (
+                              <div className="text-[11px] text-zinc-400">
+                                Akun Sistem
+                              </div>
+                            )}
                           </td>
-                        )}
-                      </tr>
-                    ))}
+                          <td className="px-4 py-3.5 text-zinc-700">{u.email}</td>
+                          <td className="px-4 py-3.5">
+                            {isAdmin && !isSelf ? (
+                              <select
+                                value={u.roles[0] || "karyawan"}
+                                disabled={updatingUserId === u.id}
+                                onChange={(e) =>
+                                  handleUpdateUserAccess(u.id, {
+                                    roleCode: e.target.value,
+                                  })
+                                }
+                                className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none disabled:opacity-50"
+                              >
+                                {ROLE_OPTIONS.map((ro) => (
+                                  <option key={ro.code} value={ro.code}>
+                                    {ro.label}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <div className="flex flex-wrap gap-1">
+                                {u.roles.map((r) => (
+                                  <span
+                                    key={r}
+                                    className="rounded bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-zinc-700"
+                                  >
+                                    {r}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-xs text-zinc-500">
+                            {u.lastLoginAt
+                              ? formatDateID(u.lastLoginAt)
+                              : "Belum pernah"}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                                u.isActive
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-zinc-100 text-zinc-600"
+                              }`}
+                            >
+                              {u.isActive ? "Aktif" : "Nonaktif"}
+                            </span>
+                          </td>
+                          {isAdmin && (
+                            <td className="whitespace-nowrap px-6 py-3.5 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                {!isSelf && (
+                                  <button
+                                    type="button"
+                                    disabled={updatingUserId === u.id}
+                                    onClick={() =>
+                                      handleUpdateUserAccess(u.id, {
+                                        isActive: !u.isActive,
+                                      })
+                                    }
+                                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition disabled:opacity-50 ${
+                                      u.isActive
+                                        ? "border-red-200 text-red-700 hover:bg-red-50"
+                                        : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                                    }`}
+                                  >
+                                    {u.isActive ? "Nonaktifkan" : "Aktifkan"}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={!u.isActive || resetLoadingId === u.id}
+                                  onClick={() => handleGenerateResetLink(u)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
+                                >
+                                  <KeyRound className="h-3.5 w-3.5" />
+                                  <span>
+                                    {resetLoadingId === u.id
+                                      ? "Membuat..."
+                                      : "Link Reset"}
+                                  </span>
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1170,7 +1272,7 @@ export function SettingsManager({
           <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-semibold text-zinc-900">
-                Tambah Pengguna Baru
+                Aktifkan Akun Login Karyawan
               </h3>
               <button
                 type="button"
@@ -1188,6 +1290,31 @@ export function SettingsManager({
               </div>
             )}
 
+            {unlinkedEmployees.length === 0 ? (
+              <div className="mt-4 space-y-4 text-xs text-zinc-600">
+                <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-4">
+                  Semua karyawan aktif sudah memiliki akun login, atau belum ada
+                  data karyawan yang terdaftar. Daftarkan karyawan terlebih
+                  dahulu di menu <strong>Karyawan</strong> agar mendapatkan NIK
+                  otomatis.
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium text-zinc-700"
+                  >
+                    Tutup
+                  </button>
+                  <Link
+                    href="/karyawan"
+                    className="rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-zinc-800"
+                  >
+                    Buka Menu Karyawan
+                  </Link>
+                </div>
+              </div>
+            ) : (
             <form
               onSubmit={handleCreateUser}
               autoComplete="off"
@@ -1195,23 +1322,25 @@ export function SettingsManager({
             >
               <div>
                 <label className="block text-xs font-medium text-zinc-700">
-                  Nama Lengkap *
+                  Pilih Karyawan (Belum Punya Akun) *
                 </label>
-                <input
-                  type="text"
-                  name="new_user_fullname"
-                  autoComplete="off"
+                <select
                   required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Rina Wulandari"
-                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none"
-                />
+                  value={selectedEmpId}
+                  onChange={(e) => handleSelectUnlinkedEmployee(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none"
+                >
+                  {unlinkedEmployees.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.fullName} ({emp.nik})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-zinc-700">
-                  Email *
+                  Email Login &amp; Pengiriman Undangan *
                 </label>
                 <input
                   type="email"
@@ -1220,11 +1349,11 @@ export function SettingsManager({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="rina@perusahaan.com"
+                  placeholder="nama@perusahaan.com"
                   className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none"
                 />
                 <p className="mt-1 text-[11px] text-zinc-500">
-                  Tautan aktivasi &amp; buat kata sandi (berlaku 24 jam) akan otomatis dikirim ke email ini.
+                  Tautan aktivasi &amp; buat kata sandi (berlaku 24 jam) akan otomatis dikirim ke email ini via Brevo.
                 </p>
               </div>
 
@@ -1271,10 +1400,11 @@ export function SettingsManager({
                   disabled={saving || selectedRoles.length === 0}
                   className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60"
                 >
-                  {saving ? "Mengirim Undangan..." : "Simpan & Kirim Undangan"}
+                  {saving ? "Mengirim Undangan..." : "Aktifkan & Kirim Undangan"}
                 </button>
               </div>
             </form>
+            )}
           </div>
         </div>
       )}

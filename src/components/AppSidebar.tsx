@@ -23,6 +23,7 @@ interface SidebarProps {
   companyLogo?: string;
   userName: string;
   userRoles: string[];
+  hasEmployeeProfile?: boolean;
 }
 
 interface NavItem {
@@ -126,6 +127,7 @@ export function AppSidebar({
   companyLogo,
   userName,
   userRoles,
+  hasEmployeeProfile = false,
 }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -225,6 +227,7 @@ export function AppSidebar({
             {renderNavGroup(null, MAIN_NAV)}
             {renderNavGroup("Keuangan", FINANCE_NAV)}
             {renderNavGroup("Lainnya", OTHER_NAV)}
+            {hasEmployeeProfile && renderNavGroup("Pribadi", PORTAL_NAV)}
           </>
         )}
       </nav>

@@ -16,36 +16,60 @@ export default async function SettingsPage() {
   const session = await requireSession(["admin", "hr", "finance"]);
   const isAdmin = session.roles.includes("admin");
 
-  const [rawUsers, rawLogs, rawRules, numberingConfigs, companyProfile] =
-    await Promise.all([
-      prisma.user.findMany({
-        orderBy: { name: "asc" },
-        include: {
-          userRoles: { include: { role: { select: { code: true } } } },
-        },
-      }),
-      prisma.auditLog.findMany({
-        orderBy: { occurredAt: "desc" },
-        take: 50,
-        include: {
-          user: { select: { name: true, email: true } },
-        },
-      }),
-      prisma.ruleVersion.findMany({
-        orderBy: [{ ruleType: "asc" }, { ruleCode: "asc" }, { effectiveFrom: "desc" }],
-        include: { verifier: { select: { name: true } } },
-      }),
-      getAllNumberingConfigs(),
-      getCompanyProfile(),
-    ]);
+  const [
+    rawUsers,
+    rawUnlinkedEmployees,
+    rawLogs,
+    rawRules,
+    numberingConfigs,
+    companyProfile,
+  ] = await Promise.all([
+    prisma.user.findMany({
+      orderBy: { name: "asc" },
+      include: {
+        employee: { select: { nik: true } },
+        userRoles: { include: { role: { select: { code: true } } } },
+      },
+    }),
+    prisma.employee.findMany({
+      where: { deletedAt: null, status: "aktif", user: null },
+      orderBy: { fullName: "asc" },
+      select: { id: true, nik: true, fullName: true, email: true },
+    }),
+    prisma.auditLog.findMany({
+      orderBy: { occurredAt: "desc" },
+      take: 50,
+      include: {
+        user: { select: { name: true, email: true } },
+      },
+    }),
+    prisma.ruleVersion.findMany({
+      orderBy: [
+        { ruleType: "asc" },
+        { ruleCode: "asc" },
+        { effectiveFrom: "desc" },
+      ],
+      include: { verifier: { select: { name: true } } },
+    }),
+    getAllNumberingConfigs(),
+    getCompanyProfile(),
+  ]);
 
   const users: UserItem[] = rawUsers.map((u) => ({
     id: u.id.toString(),
     name: u.name,
     email: u.email,
+    employeeNik: u.employee?.nik ?? null,
     isActive: u.isActive,
     lastLoginAt: u.lastLoginAt?.toISOString() || null,
     roles: u.userRoles.map((ur) => ur.role.code),
+  }));
+
+  const unlinkedEmployees = rawUnlinkedEmployees.map((e) => ({
+    id: e.id.toString(),
+    nik: e.nik,
+    fullName: e.fullName,
+    email: e.email,
   }));
 
   const auditLogs: AuditLogItem[] = rawLogs.map((l) => ({
@@ -74,6 +98,8 @@ export default async function SettingsPage() {
     <AppShell session={session} breadcrumb="Beranda / Pengaturan">
       <SettingsManager
         users={users}
+        unlinkedEmployees={unlinkedEmployees}
+        currentUserId={session.id.toString()}
         auditLogs={auditLogs}
         ruleVersions={ruleVersions}
         initialCompanyProfile={companyProfile}

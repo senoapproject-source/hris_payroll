@@ -24,6 +24,7 @@ export async function AppShell({
         companyLogo={profile.logoDataUrl}
         userName={session.name}
         userRoles={session.roles}
+        hasEmployeeProfile={Boolean(session.employeeId)}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 items-center justify-between border-b border-zinc-200 bg-white px-6">
