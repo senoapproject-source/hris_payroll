@@ -163,11 +163,13 @@ export function isEmployeeOnly(session: SessionUser): boolean {
  * Guard untuk halaman Server Component. Redirect ke /login jika belum login.
  */
 export async function requireSession(allowedRoles?: RoleCode[]): Promise<SessionUser> {
-  const session = await getSession();
+  const [session, setupDone] = await Promise.all([
+    getSession(),
+    isInitialSetupCompleted(),
+  ]);
   if (!session) {
     redirect("/login");
   }
-  const setupDone = await isInitialSetupCompleted();
   if (!setupDone) {
     redirect("/setup");
   }
