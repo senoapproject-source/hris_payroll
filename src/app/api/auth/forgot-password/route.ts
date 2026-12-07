@@ -51,11 +51,11 @@ export async function POST(req: NextRequest) {
       });
 
       const resetPath = `/reset-password?token=${rawToken}`;
-      console.info(
-        `[HRIS Password Reset] Email: ${user.email} | Exp: ${expiresAt.toISOString()} | Link: ${req.nextUrl.origin}${resetPath}`
-      );
 
       if (isDevNoEmail) {
+        console.info(
+          `[HRIS Password Reset - DEV] Email: ${user.email} | Exp: ${expiresAt.toISOString()} | Link: ${req.nextUrl.origin}${resetPath}`
+        );
         return NextResponse.json({
           redirectUrl: resetPath,
           message: "Mengarahkan ke halaman buat kata sandi baru...",
@@ -66,6 +66,13 @@ export async function POST(req: NextRequest) {
         { error: "Email tidak terdaftar atau akun tidak aktif." },
         { status: 404 }
       );
+    }
+
+    if (!process.env.SMTP_HOST) {
+      return NextResponse.json({
+        message:
+          "Permintaan tercatat. Silakan hubungi Administrator perusahaan Anda untuk mendapatkan tautan reset kata sandi melalui menu Pengaturan.",
+      });
     }
 
     return NextResponse.json({

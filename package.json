@@ -5,7 +5,7 @@
   "scripts": {
     "predev": "node -e \"require('fs').rmSync('.next',{recursive:true,force:true})\" && node ./node_modules/prisma/build/index.js generate",
     "dev": "node ./node_modules/next/dist/bin/next dev",
-    "build": "node ./node_modules/next/dist/bin/next build",
+    "build": "node ./node_modules/prisma/build/index.js generate && node ./node_modules/next/dist/bin/next build",
     "start": "node ./node_modules/next/dist/bin/next start",
     "typecheck": "node ./node_modules/typescript/bin/tsc --noEmit",
     "test:payroll": "node ./node_modules/tsx/dist/cli.mjs --test src/lib/payroll-engine.test.ts",
