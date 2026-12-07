@@ -7,6 +7,7 @@ import { ensureInternalHoPlacement, isHoRole } from "@/lib/ho-placement";
 import { daysUntil, formatDateID, formatRupiah } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
 import { PortalLeavesOvertimeManager } from "@/components/portal/PortalLeavesOvertimeManager";
+import { PortalProfileEditModal } from "@/components/portal/PortalProfileEditModal";
 
 export const dynamic = "force-dynamic";
 
@@ -135,6 +136,19 @@ export default async function EmployeePortalPage() {
                 </div>
               </div>
             </div>
+            <PortalProfileEditModal
+              missing={{
+                npwp: !employee.npwp,
+                bankName: !employee.bankName,
+                bankAccountNo: !employee.bankAccountNo,
+                bpjsKesNo: !employee.bpjsKesNo,
+                bpjsTkNo: !employee.bpjsTkNo,
+                phone: !employee.phone,
+                birthPlace: !employee.birthPlace,
+                birthDate: !employee.birthDate,
+                address: !employee.address,
+              }}
+            />
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-3 border-t border-zinc-100 pt-5 sm:grid-cols-5">

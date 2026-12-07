@@ -44,6 +44,35 @@ export async function createPasswordResetToken(
   return { rawToken, expiresAt };
 }
 
+export type ResetTokenStatus = "valid" | "used" | "expired" | "invalid";
+
+export async function inspectResetToken(rawToken: string): Promise<{
+  status: ResetTokenStatus;
+  userName?: string;
+}> {
+  if (!rawToken || rawToken.trim().length < 32) {
+    return { status: "invalid" };
+  }
+  const tokenHash = hashToken(rawToken.trim());
+  const token = await prisma.authToken.findUnique({
+    where: { tokenHash },
+    include: {
+      user: { select: { id: true, name: true, isActive: true } },
+    },
+  });
+
+  if (!token || token.type !== TOKEN_TYPE_RESET_PASSWORD || !token.user.isActive) {
+    return { status: "invalid" };
+  }
+  if (token.usedAt !== null) {
+    return { status: "used" };
+  }
+  if (token.expiresAt.getTime() < Date.now()) {
+    return { status: "expired" };
+  }
+  return { status: "valid", userName: token.user.name };
+}
+
 export async function findValidResetToken(rawToken: string) {
   const tokenHash = hashToken(rawToken);
   const token = await prisma.authToken.findUnique({
