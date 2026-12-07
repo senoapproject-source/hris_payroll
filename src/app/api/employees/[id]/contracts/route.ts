@@ -96,6 +96,45 @@ export async function POST(
       null;
 
     const startDate = new Date(`${parsed.data.startDate}T00:00:00.000Z`);
+    const endDate =
+      parsed.data.contractType === "PKWTT" || !parsed.data.endDate
+        ? null
+        : new Date(`${parsed.data.endDate}T00:00:00.000Z`);
+
+    // Jagaan: karyawan yang sudah PKWTT (Tetap) tidak boleh ditambah kontrak baru,
+    // dan kontrak baru tidak boleh tumpang tindih dengan kontrak PKWT yang masih aktif.
+    const existingContracts = await prisma.employmentContract.findMany({
+      where: { employeeId },
+      orderBy: { startDate: "desc" },
+    });
+
+    const existingPkwtt = existingContracts.find(
+      (c) => c.contractType === "PKWTT" || c.endDate === null
+    );
+    if (existingPkwtt) {
+      return NextResponse.json(
+        {
+          error: `Karyawan ini sudah berstatus PKWTT / Tetap (${existingPkwtt.contractNo}) sehingga tidak dapat ditambahkan kontrak kerja baru.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    const overlapping = existingContracts.find((c) => {
+      const cStart = c.startDate.getTime();
+      const cEnd = c.endDate ? c.endDate.getTime() : Number.POSITIVE_INFINITY;
+      const nStart = startDate.getTime();
+      const nEnd = endDate ? endDate.getTime() : Number.POSITIVE_INFINITY;
+      return nStart <= cEnd && cStart <= nEnd;
+    });
+    if (overlapping) {
+      return NextResponse.json(
+        {
+          error: `Periode kontrak baru bertabrakan dengan kontrak yang sudah ada (${overlapping.contractNo}). Kontrak perpanjangan/pengangkatan harus dimulai setelah tanggal berakhir kontrak sebelumnya.`,
+        },
+        { status: 409 }
+      );
+    }
 
     const created = await prisma.$transaction(async (tx) => {
       const finalNo =
@@ -113,10 +152,7 @@ export async function POST(
           contractNo: finalNo,
           contractType: parsed.data.contractType,
           startDate,
-          endDate:
-            parsed.data.contractType === "PKWTT" || !parsed.data.endDate
-              ? null
-              : new Date(`${parsed.data.endDate}T00:00:00.000Z`),
+          endDate,
         },
       });
 

@@ -601,19 +601,26 @@ export function EmployeeDetailManager({
                 Kontrak Kerja (PKWT / PKWTT)
               </h2>
             </div>
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => {
-                  setCError(null);
-                  setContractModal(true);
-                }}
-                className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Tambah</span>
-              </button>
-            )}
+            {canEdit &&
+              (contracts.some(
+                (c) => c.contractType === "PKWTT" || !c.endDate
+              ) ? (
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
+                  Karyawan Tetap (PKWTT)
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCError(null);
+                    setContractModal(true);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Tambah</span>
+                </button>
+              ))}
           </div>
           {contracts.length === 0 ? (
             <div className="px-6 py-8 text-center text-xs text-zinc-500">
