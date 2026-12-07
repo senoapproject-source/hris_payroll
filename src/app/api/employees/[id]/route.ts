@@ -377,6 +377,30 @@ export async function PATCH(
         },
       });
 
+      // Sinkronisasi 2 arah ke akun login (users) jika karyawan punya akun tertaut
+      const linkedUser = await tx.user.findUnique({
+        where: { employeeId: id },
+        select: { id: true },
+      });
+      if (linkedUser) {
+        const userSyncData: Record<string, unknown> = {};
+        if (parsed.data.fullName !== undefined) {
+          userSyncData.name = parsed.data.fullName;
+        }
+        if (normalizedEmail) {
+          userSyncData.email = normalizedEmail;
+        }
+        if (parsed.data.status !== undefined) {
+          userSyncData.isActive = parsed.data.status === "aktif";
+        }
+        if (Object.keys(userSyncData).length > 0) {
+          await tx.user.update({
+            where: { id: linkedUser.id },
+            data: userSyncData,
+          });
+        }
+      }
+
       await recordAuditLog(
         {
           userId: session.id,

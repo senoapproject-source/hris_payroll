@@ -17,6 +17,7 @@ import {
   UserCircle2,
   CalendarClock,
   ReceiptText,
+  Clock,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -69,6 +70,12 @@ const MAIN_NAV: NavItem[] = [
     href: "/kontrak",
     icon: FileText,
     roles: ["admin", "owner", "hr", "finance", "marketing", "manajer"],
+  },
+  {
+    label: "Absensi",
+    href: "/absensi",
+    icon: Clock,
+    roles: ["admin", "owner", "hr", "finance", "manajer"],
   },
   {
     label: "Cuti & Lembur",

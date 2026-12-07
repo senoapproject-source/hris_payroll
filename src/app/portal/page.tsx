@@ -4,11 +4,13 @@ import { prisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth";
 import { decryptSensitive } from "@/lib/crypto";
 import { ensureInternalHoPlacement, isHoRole } from "@/lib/ho-placement";
+import { getTodayWibString } from "@/lib/wib";
 import { daysUntil, formatDateID, formatRupiah } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
 import { PortalLeavesOvertimeManager } from "@/components/portal/PortalLeavesOvertimeManager";
 import { PortalProfileEditModal } from "@/components/portal/PortalProfileEditModal";
 import { PortalReimbursementManager } from "@/components/portal/PortalReimbursementManager";
+import { PortalAttendanceCard } from "@/components/portal/PortalAttendanceCard";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +37,10 @@ export default async function EmployeePortalPage() {
           overtimeRecords: {
             orderBy: { workDate: "desc" },
             take: 20,
+          },
+          attendanceRecords: {
+            orderBy: { workDate: "desc" },
+            take: 7,
           },
           reimbursementRequests: {
             orderBy: { createdAt: "desc" },
@@ -111,6 +117,18 @@ export default async function EmployeePortalPage() {
   const bpjsTkPlain = employee.bpjsTkNo
     ? decryptSensitive(employee.bpjsTkNo)
     : "-";
+
+  const todayWibStr = getTodayWibString();
+  const serializedAttendance = employee.attendanceRecords.map((a) => ({
+    id: a.id.toString(),
+    workDate: a.workDate.toISOString(),
+    status: a.status,
+    checkIn: a.checkIn?.toISOString() ?? null,
+    checkOut: a.checkOut?.toISOString() ?? null,
+  }));
+  const todayAttendance =
+    serializedAttendance.find((a) => a.workDate.slice(0, 10) === todayWibStr) ??
+    null;
 
   return (
     <AppShell session={session} breadcrumb="Portal Saya">
@@ -194,6 +212,13 @@ export default async function EmployeePortalPage() {
             </div>
           </div>
         </div>
+
+        {/* Absensi Harian Mandiri */}
+        <PortalAttendanceCard
+          todayDateStr={todayWibStr}
+          todayRecord={todayAttendance}
+          recentRecords={serializedAttendance}
+        />
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Penempatan Saya */}

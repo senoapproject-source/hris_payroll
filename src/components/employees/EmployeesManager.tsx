@@ -133,7 +133,7 @@ const EMPTY_FORM: EmployeeFormState = {
   allowanceMeal: "",
   hireDate: new Date().toISOString().slice(0, 10),
   status: "aktif",
-  createLoginAccount: false,
+  createLoginAccount: true,
   accountRole: "karyawan",
   createInitialContract: false,
   contractType: "PKWT",
