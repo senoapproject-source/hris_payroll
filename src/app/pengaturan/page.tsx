@@ -24,25 +24,31 @@ export default async function SettingsPage() {
     numberingConfigs,
     companyProfile,
   ] = await Promise.all([
-    prisma.user.findMany({
-      orderBy: { name: "asc" },
-      include: {
-        employee: { select: { nik: true } },
-        userRoles: { include: { role: { select: { code: true } } } },
-      },
-    }),
-    prisma.employee.findMany({
-      where: { deletedAt: null, status: "aktif", user: null },
-      orderBy: { fullName: "asc" },
-      select: { id: true, nik: true, fullName: true, email: true },
-    }),
-    prisma.auditLog.findMany({
-      orderBy: { occurredAt: "desc" },
-      take: 50,
-      include: {
-        user: { select: { name: true, email: true } },
-      },
-    }),
+    isAdmin
+      ? prisma.user.findMany({
+          orderBy: { name: "asc" },
+          include: {
+            employee: { select: { nik: true } },
+            userRoles: { include: { role: { select: { code: true } } } },
+          },
+        })
+      : Promise.resolve([]),
+    isAdmin
+      ? prisma.employee.findMany({
+          where: { deletedAt: null, status: "aktif", user: null },
+          orderBy: { fullName: "asc" },
+          select: { id: true, nik: true, fullName: true, email: true },
+        })
+      : Promise.resolve([]),
+    isAdmin
+      ? prisma.auditLog.findMany({
+          orderBy: { occurredAt: "desc" },
+          take: 50,
+          include: {
+            user: { select: { name: true, email: true } },
+          },
+        })
+      : Promise.resolve([]),
     prisma.ruleVersion.findMany({
       orderBy: [
         { ruleType: "asc" },

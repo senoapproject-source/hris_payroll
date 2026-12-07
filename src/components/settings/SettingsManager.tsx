@@ -467,18 +467,22 @@ export function SettingsManager({
       desc: `${ruleVersions.length} versi aturan aktif`,
       icon: Scale,
     },
-    {
-      key: "users",
-      label: "Pengguna & Hak Akses",
-      desc: `${users.length} akun terdaftar`,
-      icon: Shield,
-    },
-    {
-      key: "audit",
-      label: "Audit Log",
-      desc: "Riwayat aktivitas sistem",
-      icon: History,
-    },
+    ...(isAdmin
+      ? [
+          {
+            key: "users" as const,
+            label: "Pengguna & Hak Akses",
+            desc: `${users.length} akun terdaftar`,
+            icon: Shield,
+          },
+          {
+            key: "audit" as const,
+            label: "Audit Log",
+            desc: "Riwayat aktivitas sistem",
+            icon: History,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -528,22 +532,24 @@ export function SettingsManager({
             })}
           </nav>
 
-          <div className="mt-3 border-t border-zinc-200 pt-3">
-            <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-              Akan Datang
-            </div>
-            <div className="space-y-1">
-              <div className="flex items-center justify-between rounded-lg px-3 py-2 text-xs text-zinc-400">
-                <span className="flex items-center gap-2">
-                  <KeyRound className="h-3.5 w-3.5" />
-                  <span>Lisensi Aplikasi</span>
-                </span>
-                <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px]">
-                  Fase 4
-                </span>
+          {isAdmin && (
+            <div className="mt-3 border-t border-zinc-200 pt-3">
+              <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                Akan Datang
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between rounded-lg px-3 py-2 text-xs text-zinc-400">
+                  <span className="flex items-center gap-2">
+                    <KeyRound className="h-3.5 w-3.5" />
+                    <span>Lisensi Aplikasi</span>
+                  </span>
+                  <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px]">
+                    Fase 4
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </aside>
 
         {/* Konten Sub-menu Aktif */}
@@ -1037,7 +1043,7 @@ export function SettingsManager({
             <PayrollRulesPanel rules={ruleVersions} isAdmin={isAdmin} />
           )}
 
-          {activeTab === "users" && (
+          {isAdmin && activeTab === "users" && (
             <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
               <div className="flex items-center justify-between border-b border-zinc-200 px-6 py-4">
                 <div className="flex items-center gap-2">
@@ -1247,7 +1253,7 @@ export function SettingsManager({
             </div>
           )}
 
-          {activeTab === "audit" && (
+          {isAdmin && activeTab === "audit" && (
             <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
               <div className="flex items-center gap-2 border-b border-zinc-200 px-6 py-4">
                 <History className="h-4 w-4 text-zinc-500" />
