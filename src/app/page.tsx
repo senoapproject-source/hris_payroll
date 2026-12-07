@@ -1,9 +1,19 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Users, Building2, FileWarning, UserCheck } from "lucide-react";
+import {
+  Users,
+  Building2,
+  FileWarning,
+  UserCheck,
+  CalendarClock,
+  Receipt,
+  Wallet,
+  ArrowRight,
+} from "lucide-react";
 import { prisma } from "@/lib/db";
-import { isEmployeeOnly, requireSession } from "@/lib/auth";
+import { hasAnyRole, isEmployeeOnly, requireSession } from "@/lib/auth";
 import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
+import { formatRupiah } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
 
 export const dynamic = "force-dynamic";
@@ -17,12 +27,19 @@ export default async function DashboardPage() {
   const today = new Date();
   const in30Days = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
 
+  const canSeeFinance = hasAnyRole(session, ["admin", "owner", "finance", "manajer"]);
+  const canSeePayroll = hasAnyRole(session, ["admin", "owner", "hr", "finance", "manajer"]);
+
   const [
     activeEmployees,
     activeClients,
     expiringContracts,
     activePlacements,
     incompleteBpjs,
+    pendingLeaves,
+    pendingOvertimes,
+    openPayrollPeriods,
+    unpaidInvoices,
   ] = await Promise.all([
     prisma.employee.count({ where: { status: "aktif", deletedAt: null } }),
     prisma.client.count({
@@ -45,7 +62,25 @@ export default async function DashboardPage() {
         OR: [{ bpjsKesNo: null }, { bpjsTkNo: null }],
       },
     }),
+    prisma.leaveRequest.count({ where: { status: "pending" } }),
+    prisma.overtimeRecord.count({ where: { status: "pending" } }),
+    canSeePayroll
+      ? prisma.payrollPeriod.count({
+          where: { status: { in: ["draft", "calculated", "hr_reviewed", "finance_approved"] } },
+        })
+      : Promise.resolve(0),
+    canSeeFinance
+      ? prisma.clientInvoice.findMany({
+          where: { status: { in: ["issued", "partial", "overdue"] } },
+          select: { totalAmount: true, paidAmount: true },
+        })
+      : Promise.resolve([]),
   ]);
+
+  const totalOutstandingReceivables = unpaidInvoices.reduce(
+    (acc, inv) => acc + (inv.totalAmount - inv.paidAmount),
+    BigInt(0)
+  );
 
   return (
     <AppShell session={session} breadcrumb="Beranda / Ringkasan">
@@ -111,7 +146,7 @@ export default async function DashboardPage() {
               {activePlacements}
             </div>
             <p className="mt-1 text-xs text-zinc-500">
-              Karyawan ditempatkan di client
+              Karyawan ditempatkan (Client &amp; HO)
             </p>
           </div>
 
@@ -129,15 +164,80 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-zinc-200 bg-white p-6">
-          <h2 className="text-sm font-semibold text-zinc-900">
-            Status Pembangunan Modul (Fase 1)
-          </h2>
-          <p className="mt-1 text-sm text-zinc-500">
-            Autentikasi, RBAC, Audit Log, dan skema 11 tabel PostgreSQL sudah aktif.
-            Langkah berikutnya adalah membangun CRUD Master Client &amp; Kontrak Client,
-            Database Karyawan, Penempatan, dan Impor Excel.
-          </p>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Link
+            href="/cuti-lembur"
+            className="group rounded-xl border border-zinc-200 bg-white p-5 transition hover:border-zinc-300"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-medium text-zinc-500">
+                <CalendarClock className="h-4 w-4 text-zinc-400" />
+                <span>Pengajuan Menunggu Persetujuan</span>
+              </div>
+              <ArrowRight className="h-4 w-4 text-zinc-300 transition group-hover:translate-x-0.5 group-hover:text-zinc-600" />
+            </div>
+            <div className="mt-3 flex items-baseline gap-4">
+              <div>
+                <div className="text-2xl font-semibold text-zinc-900">
+                  {pendingLeaves}
+                </div>
+                <div className="text-xs text-zinc-500">Cuti / Izin</div>
+              </div>
+              <div className="h-8 w-px bg-zinc-200" />
+              <div>
+                <div className="text-2xl font-semibold text-zinc-900">
+                  {pendingOvertimes}
+                </div>
+                <div className="text-xs text-zinc-500">Lembur</div>
+              </div>
+            </div>
+          </Link>
+
+          {canSeePayroll && (
+            <Link
+              href="/payroll"
+              className="group rounded-xl border border-zinc-200 bg-white p-5 transition hover:border-zinc-300"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-medium text-zinc-500">
+                  <Wallet className="h-4 w-4 text-zinc-400" />
+                  <span>Periode Payroll Berjalan</span>
+                </div>
+                <ArrowRight className="h-4 w-4 text-zinc-300 transition group-hover:translate-x-0.5 group-hover:text-zinc-600" />
+              </div>
+              <div className="mt-3 text-2xl font-semibold text-zinc-900">
+                {openPayrollPeriods}
+              </div>
+              <p className="mt-1 text-xs text-zinc-500">
+                {openPayrollPeriods > 0
+                  ? "Periode belum dikunci (draft / review)"
+                  : "Semua periode payroll sudah selesai"}
+              </p>
+            </Link>
+          )}
+
+          {canSeeFinance && (
+            <Link
+              href="/billing"
+              className="group rounded-xl border border-zinc-200 bg-white p-5 transition hover:border-zinc-300"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-medium text-zinc-500">
+                  <Receipt className="h-4 w-4 text-zinc-400" />
+                  <span>Piutang Client Belum Lunas</span>
+                </div>
+                <ArrowRight className="h-4 w-4 text-zinc-300 transition group-hover:translate-x-0.5 group-hover:text-zinc-600" />
+              </div>
+              <div className="mt-3 text-2xl font-semibold text-zinc-900">
+                {formatRupiah(totalOutstandingReceivables)}
+              </div>
+              <p className="mt-1 text-xs text-zinc-500">
+                {unpaidInvoices.length > 0
+                  ? `Dari ${unpaidInvoices.length} invoice belum lunas`
+                  : "Tidak ada tagihan tertunggak"}
+              </p>
+            </Link>
+          )}
         </div>
       </div>
     </AppShell>
