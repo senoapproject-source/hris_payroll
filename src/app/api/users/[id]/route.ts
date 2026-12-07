@@ -118,3 +118,101 @@ export async function PATCH(
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
+export async function DELETE(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const session = await getSession();
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!session.roles.includes("admin")) {
+    return NextResponse.json(
+      { error: "Hanya Administrator yang dapat menghapus pengguna." },
+      { status: 403 }
+    );
+  }
+
+  const { id: rawId } = await context.params;
+  let targetUserId: bigint;
+  try {
+    targetUserId = BigInt(rawId);
+  } catch {
+    return NextResponse.json({ error: "ID pengguna tidak valid." }, { status: 400 });
+  }
+
+  if (targetUserId === session.id) {
+    return NextResponse.json(
+      { error: "Anda tidak dapat menghapus akun Anda sendiri." },
+      { status: 409 }
+    );
+  }
+
+  try {
+    await assertWritableLicense();
+    const target = await prisma.user.findUnique({
+      where: { id: targetUserId },
+      include: {
+        _count: {
+          select: {
+            calculatedRuns: true,
+            payrollApprovals: true,
+            bankBatches: true,
+            createdInvoices: true,
+            recordedPayments: true,
+            recordedCashTxs: true,
+          },
+        },
+      },
+    });
+    if (!target) {
+      return NextResponse.json({ error: "Pengguna tidak ditemukan." }, { status: 404 });
+    }
+
+    const hasRestrictedHistory =
+      target._count.calculatedRuns +
+        target._count.payrollApprovals +
+        target._count.bankBatches +
+        target._count.createdInvoices +
+        target._count.recordedPayments +
+        target._count.recordedCashTxs >
+      0;
+
+    if (hasRestrictedHistory) {
+      return NextResponse.json(
+        {
+          error:
+            "Akun ini sudah memiliki riwayat transaksi payroll/keuangan sehingga tidak bisa dihapus permanen. Gunakan tombol Nonaktifkan.",
+        },
+        { status: 409 }
+      );
+    }
+
+    const ipAddress =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      req.headers.get("x-real-ip") ||
+      null;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.user.delete({ where: { id: targetUserId } });
+      await recordAuditLog(
+        {
+          userId: session.id,
+          action: "DELETE",
+          entity: "users",
+          entityId: targetUserId,
+          before: { name: target.name, email: target.email },
+          ipAddress,
+        },
+        tx
+      );
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Gagal menghapus pengguna.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

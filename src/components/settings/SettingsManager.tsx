@@ -19,6 +19,7 @@ import {
   Pencil,
   Lock,
   Mail,
+  Trash2,
 } from "lucide-react";
 import { formatDateID } from "@/lib/format";
 import type { NumberingConfig, NumberingKey } from "@/lib/numbering";
@@ -364,6 +365,28 @@ export function SettingsManager({
       const json = await res.json();
       if (!res.ok) {
         window.alert(json.error || "Gagal memperbarui hak akses.");
+      } else {
+        router.refresh();
+      }
+    } finally {
+      setUpdatingUserId(null);
+    }
+  }
+
+  async function handleDeleteUser(u: UserItem) {
+    if (
+      !window.confirm(
+        `Hapus akun login "${u.name}" (${u.email})? Data karyawan tidak ikut terhapus.`
+      )
+    ) {
+      return;
+    }
+    setUpdatingUserId(u.id);
+    try {
+      const res = await fetch(`/api/users/${u.id}`, { method: "DELETE" });
+      const json = await res.json();
+      if (!res.ok) {
+        window.alert(json.error || "Gagal menghapus akun.");
       } else {
         router.refresh();
       }
@@ -1200,6 +1223,17 @@ export function SettingsManager({
                                       : "Link Reset"}
                                   </span>
                                 </button>
+                                {!isSelf && (
+                                  <button
+                                    type="button"
+                                    disabled={updatingUserId === u.id}
+                                    onClick={() => handleDeleteUser(u)}
+                                    title="Hapus akun login"
+                                    className="rounded-md p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
                               </div>
                             </td>
                           )}

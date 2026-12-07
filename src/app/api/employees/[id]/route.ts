@@ -407,6 +407,44 @@ export async function DELETE(
         data: { deletedAt: new Date(), status: "nonaktif" },
       });
 
+      // Otomatis hapus atau nonaktifkan akun login yang tertaut ke karyawan ini
+      const linkedUser = await tx.user.findUnique({
+        where: { employeeId: id },
+        include: {
+          _count: {
+            select: {
+              calculatedRuns: true,
+              payrollApprovals: true,
+              bankBatches: true,
+              createdInvoices: true,
+              recordedPayments: true,
+              recordedCashTxs: true,
+            },
+          },
+        },
+      });
+
+      if (linkedUser && linkedUser.id !== session.id) {
+        const hasRestrictedHistory =
+          linkedUser._count.calculatedRuns +
+            linkedUser._count.payrollApprovals +
+            linkedUser._count.bankBatches +
+            linkedUser._count.createdInvoices +
+            linkedUser._count.recordedPayments +
+            linkedUser._count.recordedCashTxs >
+          0;
+
+        if (!hasRestrictedHistory) {
+          await tx.user.delete({ where: { id: linkedUser.id } });
+        } else {
+          await tx.authToken.deleteMany({ where: { userId: linkedUser.id } });
+          await tx.user.update({
+            where: { id: linkedUser.id },
+            data: { isActive: false, employeeId: null },
+          });
+        }
+      }
+
       await recordAuditLog(
         {
           userId: session.id,
