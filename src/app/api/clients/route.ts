@@ -5,6 +5,7 @@ import { getSession, hasAnyRole } from "@/lib/auth";
 import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
 import { assertInitialSetupCompleted, generateNextNumber } from "@/lib/numbering";
+import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
 import { isValidNpwp, isValidOfficePhone } from "@/lib/input-format";
 
 const createClientSchema = z.object({
@@ -80,6 +81,7 @@ export async function GET(req: NextRequest) {
   const clients = await prisma.client.findMany({
     where: {
       deletedAt: null,
+      code: { not: INTERNAL_HO_CLIENT_CODE },
       ...(status && status !== "all" ? { status } : {}),
       ...(q
         ? {

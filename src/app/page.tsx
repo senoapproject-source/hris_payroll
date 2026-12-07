@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Users, Building2, FileWarning, UserCheck } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { isEmployeeOnly, requireSession } from "@/lib/auth";
+import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
 import { AppShell } from "@/components/AppShell";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,13 @@ export default async function DashboardPage() {
     incompleteBpjs,
   ] = await Promise.all([
     prisma.employee.count({ where: { status: "aktif", deletedAt: null } }),
-    prisma.client.count({ where: { status: "aktif", deletedAt: null } }),
+    prisma.client.count({
+      where: {
+        status: "aktif",
+        deletedAt: null,
+        code: { not: INTERNAL_HO_CLIENT_CODE },
+      },
+    }),
     prisma.employmentContract.count({
       where: {
         endDate: { gte: today, lte: in30Days },

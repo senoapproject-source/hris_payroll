@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { requireSession, hasAnyRole } from "@/lib/auth";
+import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
 import { prisma } from "@/lib/db";
 import {
   BillingManager,
@@ -25,7 +26,11 @@ export default async function BillingPage() {
       },
     }),
     prisma.client.findMany({
-      where: { deletedAt: null, status: "aktif" },
+      where: {
+        deletedAt: null,
+        status: "aktif",
+        code: { not: INTERNAL_HO_CLIENT_CODE },
+      },
       orderBy: { name: "asc" },
       include: {
         contracts: {

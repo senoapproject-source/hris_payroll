@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { hasAnyRole, requireSession } from "@/lib/auth";
+import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
 import { AppShell } from "@/components/AppShell";
 import {
   ClientsManager,
@@ -13,7 +14,7 @@ export default async function ClientsPage() {
   const canEdit = hasAnyRole(session, ["admin", "hr", "marketing"]);
 
   const clients = await prisma.client.findMany({
-    where: { deletedAt: null },
+    where: { deletedAt: null, code: { not: INTERNAL_HO_CLIENT_CODE } },
     orderBy: { name: "asc" },
     include: {
       _count: {

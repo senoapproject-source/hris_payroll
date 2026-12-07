@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FileText } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { hasAnyRole, requireSession } from "@/lib/auth";
+import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
 import { daysUntil, formatDateID, formatManagementFee, formatRupiah } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
 import { QuickContractActions } from "@/components/contracts/QuickContractActions";
@@ -30,7 +31,9 @@ export default async function ContractsMonitorPage() {
       take: 100,
     }),
     prisma.clientContract.findMany({
-      where: { client: { deletedAt: null } },
+      where: {
+        client: { deletedAt: null, code: { not: INTERNAL_HO_CLIENT_CODE } },
+      },
       orderBy: [{ endDate: "asc" }],
       include: {
         client: { select: { id: true, code: true, name: true } },
@@ -47,7 +50,11 @@ export default async function ContractsMonitorPage() {
       select: { id: true, nik: true, fullName: true },
     }),
     prisma.client.findMany({
-      where: { deletedAt: null, status: "aktif" },
+      where: {
+        deletedAt: null,
+        status: "aktif",
+        code: { not: INTERNAL_HO_CLIENT_CODE },
+      },
       orderBy: { name: "asc" },
       select: { id: true, code: true, name: true },
     }),
