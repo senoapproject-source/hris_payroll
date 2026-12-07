@@ -4,6 +4,12 @@ import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
+import {
+  ensureInternalHoPlacement,
+  HO_ROLE_POSITIONS,
+  INTERNAL_HO_CLIENT_CODE,
+  isHoRole,
+} from "@/lib/ho-placement";
 
 const patchUserSchema = z.object({
   roleCode: z
@@ -80,6 +86,37 @@ export async function PATCH(
         await tx.userRole.create({
           data: { userId: targetUserId, roleId: role.id },
         });
+
+        // Sinkronisasi penempatan & jabatan Head Office (HO) saat role karyawan diubah
+        if (before.employeeId && isHoRole(parsed.data.roleCode)) {
+          const activePlacement = await tx.placement.findFirst({
+            where: { employeeId: before.employeeId, status: "aktif" },
+            include: { client: { select: { code: true } } },
+          });
+          const nextPosition = HO_ROLE_POSITIONS[parsed.data.roleCode];
+          if (!activePlacement) {
+            await ensureInternalHoPlacement(tx, {
+              employeeId: before.employeeId,
+              roleCode: parsed.data.roleCode,
+              startDate: new Date(),
+            });
+          } else if (
+            activePlacement.client.code === INTERNAL_HO_CLIENT_CODE &&
+            activePlacement.position !== nextPosition
+          ) {
+            await tx.placement.update({
+              where: { id: activePlacement.id },
+              data: { position: nextPosition },
+            });
+            await tx.positionHistory.create({
+              data: {
+                employeeId: before.employeeId,
+                position: nextPosition,
+                effectiveDate: new Date(),
+              },
+            });
+          }
+        }
       }
 
       if (parsed.data.isActive !== undefined) {

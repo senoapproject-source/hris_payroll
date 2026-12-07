@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { hasAnyRole, requireSession } from "@/lib/auth";
 import { getCompanyProfile } from "@/lib/company";
+import { ensureInternalHoPlacement, isHoRole } from "@/lib/ho-placement";
 import { AppShell } from "@/components/AppShell";
 import {
   EmployeesManager,
@@ -30,6 +31,12 @@ export default async function EmployeesPage() {
           orderBy: { startDate: "desc" },
           take: 1,
         },
+        user: {
+          select: {
+            isActive: true,
+            userRoles: { include: { role: { select: { code: true } } } },
+          },
+        },
       },
     }),
     prisma.client.findMany({
@@ -39,6 +46,32 @@ export default async function EmployeesPage() {
     }),
     getCompanyProfile(),
   ]);
+
+  // Pastikan setiap staf internal aktif (HR, Finance, Marketing, Manajer) yang belum punya penempatan aktif otomatis tercatat di HO
+  for (const e of employees) {
+    if (e.status === "aktif" && e.placements.length === 0 && e.user?.isActive) {
+      const hoRole = e.user.userRoles
+        .map((ur) => ur.role.code)
+        .find((code) => isHoRole(code));
+      if (hoRole) {
+        const createdHo = await ensureInternalHoPlacement(prisma, {
+          employeeId: e.id,
+          roleCode: hoRole,
+          startDate: e.hireDate,
+        });
+        if (createdHo) {
+          e.placements.push({
+            ...createdHo,
+            client: {
+              id: createdHo.clientId,
+              code: createdHo.client.code,
+              name: createdHo.client.name,
+            },
+          });
+        }
+      }
+    }
+  }
 
   const serializedEmployees: EmployeeListItem[] = employees.map((e) => {
     const activePlacement = e.placements[0] || null;

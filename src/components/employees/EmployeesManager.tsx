@@ -391,8 +391,9 @@ export function EmployeesManager({
             Database Karyawan
           </h1>
           <p className="mt-1 text-sm text-zinc-500">
-            {activeCount} karyawan aktif di {clients.length} client.{" "}
-            {expiringCount} kontrak berakhir dalam 30 hari.
+            {activeCount} karyawan aktif •{" "}
+            {clients.filter((c) => c.code !== "INTERNAL-HO").length} client
+            eksternal • {expiringCount} kontrak berakhir dalam 30 hari.
           </p>
         </div>
         {canEdit && (
