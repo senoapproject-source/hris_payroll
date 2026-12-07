@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MapPin } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth";
+import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
 import { formatDateID } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
 
@@ -60,7 +61,7 @@ export default async function PlacementsPage() {
                 <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-500">
                   <tr>
                     <th className="px-4 py-3">Karyawan</th>
-                    <th className="px-4 py-3">Client &amp; Kontrak</th>
+                    <th className="px-4 py-3">Penempatan / Client</th>
                     <th className="px-4 py-3">Lokasi</th>
                     <th className="px-4 py-3">Jabatan</th>
                     <th className="px-4 py-3">Periode</th>
@@ -82,15 +83,31 @@ export default async function PlacementsPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
-                        <Link
-                          href={`/clients/${p.client.id.toString()}`}
-                          className="font-medium text-zinc-900 hover:underline"
-                        >
-                          {p.client.name}
-                        </Link>
-                        <div className="font-mono text-xs text-zinc-500">
-                          {p.client.code} • {p.contract.contractNo}
-                        </div>
+                        {p.client.code === INTERNAL_HO_CLIENT_CODE ? (
+                          <div>
+                            <div className="flex items-center gap-1.5 font-medium text-zinc-900">
+                              <span>{p.client.name}</span>
+                              <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600">
+                                Internal HO
+                              </span>
+                            </div>
+                            <div className="text-xs text-zinc-500">
+                              Karyawan Internal Perusahaan
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <Link
+                              href={`/clients/${p.client.id.toString()}`}
+                              className="font-medium text-zinc-900 hover:underline"
+                            >
+                              {p.client.name}
+                            </Link>
+                            <div className="font-mono text-xs text-zinc-500">
+                              {p.client.code} • {p.contract.contractNo}
+                            </div>
+                          </>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 text-zinc-700">{p.location}</td>
                       <td className="px-4 py-3.5 text-zinc-700">{p.position}</td>

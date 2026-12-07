@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Building2, Mail, Phone, User } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { hasAnyRole, requireSession } from "@/lib/auth";
+import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
 import { AppShell } from "@/components/AppShell";
 import {
   ClientContractsManager,
@@ -30,7 +31,11 @@ export default async function ClientDetailPage({
 
   const [client, payComponents] = await Promise.all([
     prisma.client.findFirst({
-      where: { id: clientId, deletedAt: null },
+      where: {
+        id: clientId,
+        deletedAt: null,
+        code: { not: INTERNAL_HO_CLIENT_CODE },
+      },
       include: {
         contracts: {
           orderBy: { endDate: "desc" },
