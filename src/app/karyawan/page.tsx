@@ -9,7 +9,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function EmployeesPage() {
-  const session = await requireSession(["admin", "hr", "finance", "manajer"]);
+  const session = await requireSession(["admin", "owner", "hr", "finance", "manajer"]);
   const canEdit = hasAnyRole(session, ["admin", "hr"]);
 
   const [employees, clients] = await Promise.all([

@@ -5,6 +5,7 @@ const prisma = new PrismaClient();
 
 const DEFAULT_ROLES = [
   { code: "admin", name: "Administrator" },
+  { code: "owner", name: "Owner / Pemilik" },
   { code: "hr", name: "HRD / Personalia" },
   { code: "finance", name: "Finance & Payroll" },
   { code: "marketing", name: "Marketing" },

@@ -13,12 +13,12 @@ import {
   wrapEmailLayout,
 } from "@/lib/email";
 
-const activateEmployeeAccountSchema = z.object({
-  employeeId: z.string().min(1, "Pilih karyawan terlebih dahulu"),
-  email: z.string().trim().email("Format email tidak valid").max(160).optional(),
-  roleCodes: z
-    .array(z.enum(["admin", "hr", "finance", "marketing", "manajer", "karyawan"]))
-    .length(1, "Pilih tepat 1 role akses untuk pengguna"),
+const createExecutiveSchema = z.object({
+  name: z.string().trim().min(2, "Nama lengkap wajib diisi").max(120),
+  email: z.string().trim().email("Format email tidak valid").max(160),
+  roleCode: z.enum(["owner", "admin"], {
+    message: "Role di menu Pengaturan khusus Owner atau Administrator",
+  }),
 });
 
 export async function POST(req: NextRequest) {
@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
   }
   if (!session.roles.includes("admin")) {
     return NextResponse.json(
-      { error: "Hanya administrator yang dapat mengaktifkan akun pengguna." },
+      { error: "Hanya Administrator yang dapat menambah akun Owner atau Administrator." },
       { status: 403 }
     );
   }
@@ -36,57 +36,31 @@ export async function POST(req: NextRequest) {
   try {
     await assertWritableLicense();
     const body = await req.json();
-    const parsed = activateEmployeeAccountSchema.safeParse(body);
+    const parsed = createExecutiveSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Data aktivasi tidak valid." },
+        { error: parsed.error.issues[0]?.message || "Data tidak valid." },
         { status: 400 }
       );
     }
 
-    let employeeId: bigint;
-    try {
-      employeeId = BigInt(parsed.data.employeeId);
-    } catch {
-      return NextResponse.json({ error: "ID karyawan tidak valid." }, { status: 400 });
-    }
-
-    const emp = await prisma.employee.findFirst({
-      where: { id: employeeId, deletedAt: null },
-      include: { user: { select: { id: true } } },
-    });
-    if (!emp) {
-      return NextResponse.json({ error: "Karyawan tidak ditemukan." }, { status: 404 });
-    }
-    if (emp.user) {
+    const email = parsed.data.email.toLowerCase();
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing) {
       return NextResponse.json(
-        { error: `Karyawan "${emp.fullName}" sudah memiliki akun login.` },
+        { error: `Email "${email}" sudah terdaftar pada akun lain.` },
         { status: 409 }
       );
     }
 
-    const targetEmail = (parsed.data.email || emp.email || "").trim().toLowerCase();
-    if (!targetEmail) {
-      return NextResponse.json(
-        { error: "Email wajib diisi agar tautan aktivasi dapat dikirim." },
-        { status: 400 }
-      );
-    }
-
-    const existingUser = await prisma.user.findUnique({
-      where: { email: targetEmail },
+    const role = await prisma.role.findUnique({
+      where: { code: parsed.data.roleCode },
     });
-    if (existingUser) {
-      return NextResponse.json(
-        { error: `Email "${targetEmail}" sudah digunakan oleh akun lain.` },
-        { status: 409 }
-      );
-    }
-
-    const roleCode = parsed.data.roleCodes[0];
-    const role = await prisma.role.findUnique({ where: { code: roleCode } });
     if (!role) {
-      return NextResponse.json({ error: "Role tidak ditemukan." }, { status: 400 });
+      return NextResponse.json(
+        { error: `Role "${parsed.data.roleCode}" belum tersedia di database.` },
+        { status: 400 }
+      );
     }
 
     const passwordHash = await bcrypt.hash(
@@ -100,19 +74,10 @@ export async function POST(req: NextRequest) {
 
     const { user: created, activationToken } = await prisma.$transaction(
       async (tx) => {
-        // Sinkronkan email di profil karyawan jika sebelumnya kosong
-        if (!emp.email || emp.email.toLowerCase() !== targetEmail) {
-          await tx.employee.update({
-            where: { id: emp.id },
-            data: { email: targetEmail },
-          });
-        }
-
         const user = await tx.user.create({
           data: {
-            employeeId: emp.id,
-            name: emp.fullName,
-            email: targetEmail,
+            name: parsed.data.name,
+            email,
             passwordHash,
             isActive: true,
             userRoles: {
@@ -136,9 +101,7 @@ export async function POST(req: NextRequest) {
             after: {
               name: user.name,
               email: user.email,
-              employeeId: emp.id.toString(),
-              nik: emp.nik,
-              roles: [roleCode],
+              roles: [parsed.data.roleCode],
             },
             ipAddress,
           },
@@ -150,20 +113,23 @@ export async function POST(req: NextRequest) {
     );
 
     const activationUrl = `${getPublicAppUrl(req.nextUrl.origin)}/reset-password?token=${activationToken}`;
+    const roleLabel =
+      parsed.data.roleCode === "owner"
+        ? "OWNER (Pemantauan & Laporan Bulanan)"
+        : "ADMINISTRATOR";
 
     const mailRes = await sendBrevoEmail({
       toEmail: created.email,
       toName: created.name,
-      subject: `Aktivasi Akun HRIS & Payroll (${emp.nik})`,
+      subject: `Undangan Akun ${parsed.data.roleCode === "owner" ? "Owner" : "Administrator"} — HRIS & Payroll`,
       htmlContent: wrapEmailLayout(
-        "Undangan Aktivasi Akun",
+        `Aktivasi Akun ${parsed.data.roleCode === "owner" ? "Owner" : "Administrator"}`,
         `
           <p>Halo <strong>${created.name}</strong>,</p>
-          <p>Administrator telah mengaktifkan akun login Anda di sistem <strong>HRIS &amp; Payroll</strong>:</p>
+          <p>Akun Anda di sistem <strong>HRIS &amp; Payroll</strong> telah dibuat:</p>
           <ul style="padding-left: 18px; color: #3f3f46;">
-            <li><strong>NIK:</strong> ${emp.nik}</li>
             <li><strong>Email Login:</strong> ${created.email}</li>
-            <li><strong>Role Akses:</strong> ${roleCode.toUpperCase()}</li>
+            <li><strong>Role Akses:</strong> ${roleLabel}</li>
           </ul>
           <p>Klik tombol di bawah ini untuk membuat kata sandi dan mengaktifkan akun Anda (berlaku <strong>24 jam</strong>):</p>
           <p style="margin: 22px 0;">
@@ -179,7 +145,6 @@ export async function POST(req: NextRequest) {
           id: created.id.toString(),
           name: created.name,
           email: created.email,
-          nik: emp.nik,
           activationUrl,
           emailSent: mailRes.sent,
         },
@@ -188,7 +153,7 @@ export async function POST(req: NextRequest) {
     );
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : "Gagal mengaktifkan akun karyawan.";
+      err instanceof Error ? err.message : "Gagal membuat akun.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

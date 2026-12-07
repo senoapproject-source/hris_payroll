@@ -43,37 +43,37 @@ const MAIN_NAV: NavItem[] = [
     label: "Ringkasan",
     href: "/",
     icon: LayoutDashboard,
-    roles: ["admin", "hr", "finance", "marketing", "manajer"],
+    roles: ["admin", "owner", "hr", "finance", "marketing", "manajer"],
   },
   {
     label: "Karyawan",
     href: "/karyawan",
     icon: Users,
-    roles: ["admin", "hr", "finance", "manajer"],
+    roles: ["admin", "owner", "hr", "finance", "manajer"],
   },
   {
     label: "Client",
     href: "/clients",
     icon: Building2,
-    roles: ["admin", "hr", "finance", "marketing", "manajer"],
+    roles: ["admin", "owner", "hr", "finance", "marketing", "manajer"],
   },
   {
     label: "Penempatan",
     href: "/penempatan",
     icon: MapPin,
-    roles: ["admin", "hr", "finance", "manajer"],
+    roles: ["admin", "owner", "hr", "finance", "manajer"],
   },
   {
     label: "Kontrak",
     href: "/kontrak",
     icon: FileText,
-    roles: ["admin", "hr", "finance", "marketing", "manajer"],
+    roles: ["admin", "owner", "hr", "finance", "marketing", "manajer"],
   },
   {
     label: "Cuti & Lembur",
     href: "/cuti-lembur",
     icon: CalendarClock,
-    roles: ["admin", "hr", "finance", "manajer"],
+    roles: ["admin", "owner", "hr", "finance", "manajer"],
   },
 ];
 
@@ -82,19 +82,19 @@ const FINANCE_NAV: NavItem[] = [
     label: "Payroll",
     href: "/payroll",
     icon: Wallet,
-    roles: ["admin", "hr", "finance", "manajer"],
+    roles: ["admin", "owner", "hr", "finance", "manajer"],
   },
   {
     label: "Billing",
     href: "/billing",
     icon: Receipt,
-    roles: ["admin", "finance", "manajer"],
+    roles: ["admin", "owner", "finance", "manajer"],
   },
   {
     label: "Kas dan bank",
     href: "/kas-bank",
     icon: Landmark,
-    roles: ["admin", "finance", "manajer"],
+    roles: ["admin", "owner", "finance", "manajer"],
   },
 ];
 
@@ -103,13 +103,13 @@ const OTHER_NAV: NavItem[] = [
     label: "Laporan",
     href: "/laporan",
     icon: BarChart3,
-    roles: ["admin", "hr", "finance", "manajer"],
+    roles: ["admin", "owner", "hr", "finance", "manajer"],
   },
   {
     label: "Pengaturan",
     href: "/pengaturan",
     icon: Settings,
-    roles: ["admin", "hr", "finance"],
+    roles: ["admin", "owner", "hr", "finance"],
   },
 ];
 

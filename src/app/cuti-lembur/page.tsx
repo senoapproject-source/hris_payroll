@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export default async function CutiLemburPage() {
   const session = await requireSession();
-  if (!hasAnyRole(session, ["admin", "hr", "manajer", "finance"])) {
+  if (!hasAnyRole(session, ["admin", "owner", "hr", "manajer", "finance"])) {
     redirect("/portal");
   }
 

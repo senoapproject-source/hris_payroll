@@ -11,7 +11,7 @@ export default async function InvoiceDetailPrintPage(props: {
   params: Promise<{ id: string }>;
 }) {
   const session = await requireSession();
-  if (!hasAnyRole(session, ["admin", "finance", "manajer"])) {
+  if (!hasAnyRole(session, ["admin", "owner", "finance", "manajer"])) {
     redirect("/");
   }
 

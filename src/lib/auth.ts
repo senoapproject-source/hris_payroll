@@ -9,6 +9,7 @@ const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8; // 8 jam
 
 export type RoleCode =
   | "admin"
+  | "owner"
   | "hr"
   | "finance"
   | "marketing"

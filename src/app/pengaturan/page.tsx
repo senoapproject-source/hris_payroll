@@ -13,7 +13,7 @@ import type { RuleVersionItem } from "@/components/settings/PayrollRulesPanel";
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const session = await requireSession(["admin", "hr", "finance"]);
+  const session = await requireSession(["admin", "owner", "hr", "finance"]);
   const isAdmin = session.roles.includes("admin");
 
   const [

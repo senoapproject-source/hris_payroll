@@ -14,7 +14,7 @@ export default async function PayrollDetailPage(props: {
   params: Promise<{ id: string }>;
 }) {
   const session = await requireSession();
-  if (!hasAnyRole(session, ["admin", "hr", "finance", "manajer"])) {
+  if (!hasAnyRole(session, ["admin", "owner", "hr", "finance", "manajer"])) {
     redirect("/portal");
   }
 

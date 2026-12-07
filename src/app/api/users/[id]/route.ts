@@ -7,7 +7,7 @@ import { recordAuditLog } from "@/lib/audit";
 
 const patchUserSchema = z.object({
   roleCode: z
-    .enum(["admin", "hr", "finance", "marketing", "manajer", "karyawan"])
+    .enum(["admin", "owner", "hr", "finance", "marketing", "manajer", "karyawan"])
     .optional(),
   isActive: z.boolean().optional(),
 });

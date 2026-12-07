@@ -18,7 +18,7 @@ export default async function EmployeeDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await requireSession(["admin", "hr", "finance", "manajer"]);
+  const session = await requireSession(["admin", "owner", "hr", "finance", "manajer"]);
   const canEdit = hasAnyRole(session, ["admin", "hr"]);
 
   const { id: rawId } = await params;

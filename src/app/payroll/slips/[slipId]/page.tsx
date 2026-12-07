@@ -71,7 +71,7 @@ export default async function PayrollSlipPage(props: {
     notFound();
   }
 
-  const isStaff = hasAnyRole(session, ["admin", "hr", "finance", "manajer"]);
+  const isStaff = hasAnyRole(session, ["admin", "owner", "hr", "finance", "manajer"]);
   const isOwner =
     session.employeeId !== null && slip.employeeId === session.employeeId;
 

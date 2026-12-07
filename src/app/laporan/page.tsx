@@ -4,6 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { requireSession, hasAnyRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { daysUntil, formatRupiah } from "@/lib/format";
+import { SendOwnerReportButton } from "@/components/reports/SendOwnerReportButton";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 export default async function LaporanPage() {
   const session = await requireSession();
-  if (!hasAnyRole(session, ["admin", "hr", "finance", "manajer"])) {
+  if (!hasAnyRole(session, ["admin", "owner", "hr", "finance", "manajer"])) {
     redirect("/portal");
   }
 
@@ -155,14 +156,18 @@ export default async function LaporanPage() {
   return (
     <AppShell session={session} breadcrumb="Beranda / Laporan">
       <div className="space-y-6">
-        <div>
-          <h1 className="text-xl font-semibold text-zinc-900">
-            Laporan Keuangan &amp; Margin per Client
-          </h1>
-          <p className="mt-0.5 text-sm text-zinc-500">
-            Analisis profitabilitas tiap client (Tagihan Invoice vs Biaya
-            Payroll &amp; BPJS Perusahaan), aging piutang, dan arus kas.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-semibold text-zinc-900">
+              Laporan Keuangan &amp; Margin per Client
+            </h1>
+            <p className="mt-0.5 text-sm text-zinc-500">
+              Analisis profitabilitas tiap client (Tagihan Invoice vs Biaya
+              Payroll &amp; BPJS Perusahaan), aging piutang, dan arus kas.
+              Laporan otomatis dikirim ke email Owner tiap tanggal 1.
+            </p>
+          </div>
+          {session.roles.includes("admin") && <SendOwnerReportButton />}
         </div>
 
         {/* KPI Ringkasan */}
