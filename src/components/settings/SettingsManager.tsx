@@ -206,6 +206,11 @@ export function SettingsManager({
   const [email, setEmail] = useState("");
   const [execRole, setExecRole] = useState<"owner" | "admin">("owner");
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+
+  const normalizedExecEmail = email.trim().toLowerCase();
+  const duplicateExecUser = normalizedExecEmail
+    ? users.find((u) => u.email.toLowerCase() === normalizedExecEmail)
+    : undefined;
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -1353,11 +1358,21 @@ export function SettingsManager({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="owner@perusahaan.com"
-                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none"
+                  className={`mt-1 w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                    duplicateExecUser
+                      ? "border-red-400 bg-red-50/40 focus:border-red-600"
+                      : "border-zinc-300 focus:border-zinc-900"
+                  }`}
                 />
-                <p className="mt-1 text-[11px] text-zinc-500">
-                  Tautan aktivasi &amp; buat kata sandi (berlaku 24 jam) otomatis dikirim ke email ini via Brevo.
-                </p>
+                {duplicateExecUser ? (
+                  <p className="mt-1 text-xs font-medium text-red-600">
+                    Email ini sudah terdaftar pada akun {duplicateExecUser.name}. Gunakan email lain.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-zinc-500">
+                    Tautan aktivasi &amp; buat kata sandi (berlaku 24 jam) otomatis dikirim ke email ini via Brevo.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -1418,7 +1433,7 @@ export function SettingsManager({
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || Boolean(duplicateExecUser)}
                   className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60"
                 >
                   {saving ? "Mengirim Undangan..." : "Simpan & Kirim Undangan"}

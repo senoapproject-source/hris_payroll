@@ -283,11 +283,28 @@ export async function POST(req: NextRequest) {
       parsed.data.createLoginAccount && normalizedEmail
     );
 
-    if (shouldCreateLogin && normalizedEmail) {
-      const existingUser = await prisma.user.findUnique({
-        where: { email: normalizedEmail },
-        select: { id: true },
-      });
+    if (normalizedEmail) {
+      const [existingEmpEmail, existingUser] = await Promise.all([
+        prisma.employee.findFirst({
+          where: {
+            deletedAt: null,
+            email: { equals: normalizedEmail, mode: "insensitive" },
+          },
+          select: { id: true, fullName: true },
+        }),
+        prisma.user.findUnique({
+          where: { email: normalizedEmail },
+          select: { id: true },
+        }),
+      ]);
+      if (existingEmpEmail) {
+        return NextResponse.json(
+          {
+            error: `Email "${normalizedEmail}" sudah digunakan oleh karyawan lain (${existingEmpEmail.fullName}).`,
+          },
+          { status: 409 }
+        );
+      }
       if (existingUser) {
         return NextResponse.json(
           {

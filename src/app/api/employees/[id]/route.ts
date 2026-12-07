@@ -223,6 +223,47 @@ export async function PATCH(
       return NextResponse.json({ error: "Karyawan tidak ditemukan." }, { status: 404 });
     }
 
+    const normalizedEmail =
+      parsed.data.email !== undefined
+        ? parsed.data.email?.trim().toLowerCase() || null
+        : undefined;
+
+    if (normalizedEmail) {
+      const [dupEmp, dupUser] = await Promise.all([
+        prisma.employee.findFirst({
+          where: {
+            deletedAt: null,
+            id: { not: id },
+            email: { equals: normalizedEmail, mode: "insensitive" },
+          },
+          select: { fullName: true },
+        }),
+        prisma.user.findFirst({
+          where: {
+            email: normalizedEmail,
+            OR: [{ employeeId: null }, { employeeId: { not: id } }],
+          },
+          select: { id: true },
+        }),
+      ]);
+      if (dupEmp) {
+        return NextResponse.json(
+          {
+            error: `Email "${normalizedEmail}" sudah digunakan oleh karyawan lain (${dupEmp.fullName}).`,
+          },
+          { status: 409 }
+        );
+      }
+      if (dupUser) {
+        return NextResponse.json(
+          {
+            error: `Email "${normalizedEmail}" sudah digunakan oleh akun login lain.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const ipAddress =
       req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||

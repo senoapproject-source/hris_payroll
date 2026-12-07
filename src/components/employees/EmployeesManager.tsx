@@ -167,6 +167,16 @@ export function EmployeesManager({
   } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
+  const normalizedFormEmail = form.email.trim().toLowerCase();
+  const duplicateEmployeeEmail = normalizedFormEmail
+    ? initialEmployees.find(
+        (e) =>
+          e.id !== editingId &&
+          e.email &&
+          e.email.toLowerCase() === normalizedFormEmail
+      )
+    : undefined;
+
   const isBpjsComplete = (e: EmployeeListItem) =>
     e.hasBpjsKes && e.hasBpjsTk;
 
@@ -849,8 +859,17 @@ export function EmployeesManager({
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
                     placeholder="nama@perusahaan.com"
-                    className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none"
+                    className={`mt-1 w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                      duplicateEmployeeEmail
+                        ? "border-red-400 bg-red-50/40 focus:border-red-600"
+                        : "border-zinc-300 focus:border-zinc-900"
+                    }`}
                   />
+                  {duplicateEmployeeEmail && (
+                    <p className="mt-1 text-xs font-medium text-red-600">
+                      Email ini sudah dipakai oleh {duplicateEmployeeEmail.fullName} ({duplicateEmployeeEmail.nik}). Gunakan email lain.
+                    </p>
+                  )}
                 </div>
                 {!editingId && (
                   <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
@@ -1150,7 +1169,7 @@ export function EmployeesManager({
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || Boolean(duplicateEmployeeEmail)}
                   className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60"
                 >
                   {saving

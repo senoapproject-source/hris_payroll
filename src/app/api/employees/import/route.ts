@@ -286,6 +286,17 @@ export async function POST(req: NextRequest) {
         }
         seenNiks.add(parsed.data.nik);
       }
+      if (parsed.data.email) {
+        const lowerEmail = parsed.data.email.toLowerCase();
+        if (validRows.some((v) => v.email?.toLowerCase() === lowerEmail)) {
+          errors.push({
+            row: r,
+            nik: parsed.data.nik || "",
+            message: `Email "${lowerEmail}" duplikat di dalam file Excel.`,
+          });
+          continue;
+        }
+      }
       validRows.push(parsed.data);
     }
 
@@ -294,6 +305,37 @@ export async function POST(req: NextRequest) {
         { error: "Tidak ada baris data karyawan di dalam file Excel." },
         { status: 400 }
       );
+    }
+
+    // Cek Email yang sudah dipakai di database (karyawan aktif atau akun login)
+    const excelEmails = validRows
+      .map((v) => v.email?.toLowerCase())
+      .filter((e): e is string => Boolean(e));
+    if (excelEmails.length > 0) {
+      const [existingEmpEmails, existingUserEmails] = await Promise.all([
+        prisma.employee.findMany({
+          where: { deletedAt: null, email: { in: excelEmails, mode: "insensitive" } },
+          select: { email: true },
+        }),
+        prisma.user.findMany({
+          where: { email: { in: excelEmails } },
+          select: { email: true },
+        }),
+      ]);
+      const usedEmailSet = new Set([
+        ...existingEmpEmails.map((e) => (e.email || "").toLowerCase()),
+        ...existingUserEmails.map((u) => u.email.toLowerCase()),
+      ]);
+      for (const row of validRows) {
+        const em = row.email?.toLowerCase();
+        if (em && usedEmailSet.has(em)) {
+          errors.push({
+            row: 0,
+            nik: row.nik || "",
+            message: `Email "${em}" sudah terdaftar di database.`,
+          });
+        }
+      }
     }
 
     // Cek NIK yang sudah ada di database (hanya untuk baris yang mengisi NIK manual)
