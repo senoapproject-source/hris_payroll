@@ -324,10 +324,8 @@ export function SettingsManager({
     setTimeout(() => setCopiedReset(false), 2000);
   }
 
-  function toggleRole(code: string) {
-    setSelectedRoles((prev) =>
-      prev.includes(code) ? prev.filter((r) => r !== code) : [...prev, code]
-    );
+  function selectSingleRole(code: string) {
+    setSelectedRoles([code]);
   }
 
   async function handleCreateUser(e: FormEvent) {
@@ -1232,23 +1230,31 @@ export function SettingsManager({
 
               <div>
                 <label className="block text-xs font-medium text-zinc-700">
-                  Role Akses *
+                  Role Akses (Pilih 1) *
                 </label>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  {ROLE_OPTIONS.map((role) => (
-                    <label
-                      key={role.code}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedRoles.includes(role.code)}
-                        onChange={() => toggleRole(role.code)}
-                        className="rounded border-zinc-300"
-                      />
-                      <span>{role.label}</span>
-                    </label>
-                  ))}
+                  {ROLE_OPTIONS.map((role) => {
+                    const checked = selectedRoles[0] === role.code;
+                    return (
+                      <label
+                        key={role.code}
+                        className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                          checked
+                            ? "border-zinc-900 bg-zinc-900 text-white"
+                            : "border-zinc-200 text-zinc-700 hover:bg-zinc-50"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="new_user_role"
+                          checked={checked}
+                          onChange={() => selectSingleRole(role.code)}
+                          className="accent-zinc-900"
+                        />
+                        <span>{role.label}</span>
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
 

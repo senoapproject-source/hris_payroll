@@ -18,7 +18,7 @@ const createUserSchema = z.object({
   email: z.string().trim().email("Format email tidak valid").max(160),
   roleCodes: z
     .array(z.enum(["admin", "hr", "finance", "marketing", "manajer", "karyawan"]))
-    .min(1, "Pilih minimal 1 role"),
+    .length(1, "Pilih tepat 1 role akses untuk pengguna"),
 });
 
 export async function POST(req: NextRequest) {
