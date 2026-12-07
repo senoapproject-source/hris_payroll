@@ -929,6 +929,11 @@ export function EmployeesManager({
                           <option value="finance">Finance &amp; Payroll</option>
                           <option value="manajer">Manajer</option>
                         </select>
+                        {form.accountRole !== "karyawan" && (
+                          <p className="mt-1 text-[11px] text-zinc-500">
+                            Staf HRD, Finance, Marketing, dan Manajer otomatis ditempatkan di <strong>Head Office (HO)</strong>.
+                          </p>
+                        )}
                         {!form.email.trim() && (
                           <p className="mt-1 text-[11px] text-amber-700">
                             Isi kolom Email di atas agar akun login &amp; tautan aktivasi dapat dibuat.

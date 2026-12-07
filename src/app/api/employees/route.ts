@@ -10,6 +10,7 @@ import { encryptSensitive } from "@/lib/crypto";
 import { generateNextNik } from "@/lib/nik";
 import { assertInitialSetupCompleted, generateNextNumber } from "@/lib/numbering";
 import { getCompanyProfile } from "@/lib/company";
+import { ensureInternalHoPlacement, isHoRole } from "@/lib/ho-placement";
 import { createPasswordResetToken } from "@/lib/tokens";
 import {
   getPublicAppUrl,
@@ -428,6 +429,15 @@ export async function POST(req: NextRequest) {
             },
             tx
           );
+
+          // Otomatis tempatkan staf internal (HR, Finance, Marketing, Manajer) di Head Office (HO)
+          if (isHoRole(parsed.data.accountRole)) {
+            await ensureInternalHoPlacement(tx, {
+              employeeId: emp.id,
+              roleCode: parsed.data.accountRole,
+              startDate: hireDate,
+            });
+          }
         }
       }
 

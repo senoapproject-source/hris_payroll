@@ -2,7 +2,8 @@ import Link from "next/link";
 import { User, MapPin, FileText, Wallet, Calendar, Printer } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth";
-import { decryptSensitive, maskSensitive } from "@/lib/crypto";
+import { decryptSensitive } from "@/lib/crypto";
+import { ensureInternalHoPlacement, isHoRole } from "@/lib/ho-placement";
 import { daysUntil, formatDateID, formatRupiah } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
 import { PortalLeavesOvertimeManager } from "@/components/portal/PortalLeavesOvertimeManager";
@@ -74,18 +75,32 @@ export default async function EmployeePortalPage() {
     );
   }
 
-  const ktpMasked = maskSensitive(decryptSensitive(employee.ktpNumber), 4);
-  const npwpMasked = employee.npwp
-    ? maskSensitive(decryptSensitive(employee.npwp), 4)
+  // Otomatis tempatkan staf internal (HR, Finance, Marketing, Manajer) di Head Office (HO) jika belum ada penempatan
+  let placements = employee.placements;
+  if (placements.length === 0) {
+    const hoRole = session.roles.find((r) => isHoRole(r));
+    if (hoRole) {
+      const createdHo = await ensureInternalHoPlacement(prisma, {
+        employeeId: employee.id,
+        roleCode: hoRole,
+        startDate: employee.hireDate,
+      });
+      if (createdHo) {
+        placements = [createdHo];
+      }
+    }
+  }
+
+  const ktpPlain = decryptSensitive(employee.ktpNumber);
+  const npwpPlain = employee.npwp ? decryptSensitive(employee.npwp) : "-";
+  const bankPlain = employee.bankAccountNo
+    ? decryptSensitive(employee.bankAccountNo)
     : "-";
-  const bankMasked = employee.bankAccountNo
-    ? maskSensitive(decryptSensitive(employee.bankAccountNo), 4)
+  const bpjsKesPlain = employee.bpjsKesNo
+    ? decryptSensitive(employee.bpjsKesNo)
     : "-";
-  const bpjsKesMasked = employee.bpjsKesNo
-    ? maskSensitive(decryptSensitive(employee.bpjsKesNo), 4)
-    : "-";
-  const bpjsTkMasked = employee.bpjsTkNo
-    ? maskSensitive(decryptSensitive(employee.bpjsTkNo), 4)
+  const bpjsTkPlain = employee.bpjsTkNo
+    ? decryptSensitive(employee.bpjsTkNo)
     : "-";
 
   return (
@@ -125,34 +140,34 @@ export default async function EmployeePortalPage() {
           <div className="mt-5 grid grid-cols-2 gap-3 border-t border-zinc-100 pt-5 sm:grid-cols-5">
             <div className="rounded-lg bg-zinc-50 p-3">
               <div className="text-[11px] text-zinc-500">No. KTP</div>
-              <div className="mt-0.5 font-mono text-xs font-semibold text-zinc-900">
-                {ktpMasked}
+              <div className="mt-0.5 break-all font-mono text-xs font-semibold text-zinc-900">
+                {ktpPlain}
               </div>
             </div>
             <div className="rounded-lg bg-zinc-50 p-3">
               <div className="text-[11px] text-zinc-500">NPWP</div>
-              <div className="mt-0.5 font-mono text-xs font-semibold text-zinc-900">
-                {npwpMasked}
+              <div className="mt-0.5 break-all font-mono text-xs font-semibold text-zinc-900">
+                {npwpPlain}
               </div>
             </div>
             <div className="rounded-lg bg-zinc-50 p-3">
               <div className="text-[11px] text-zinc-500">
                 Rekening ({employee.bankName || "-"})
               </div>
-              <div className="mt-0.5 font-mono text-xs font-semibold text-zinc-900">
-                {bankMasked}
+              <div className="mt-0.5 break-all font-mono text-xs font-semibold text-zinc-900">
+                {bankPlain}
               </div>
             </div>
             <div className="rounded-lg bg-zinc-50 p-3">
               <div className="text-[11px] text-zinc-500">BPJS Kesehatan</div>
-              <div className="mt-0.5 font-mono text-xs font-semibold text-zinc-900">
-                {bpjsKesMasked}
+              <div className="mt-0.5 break-all font-mono text-xs font-semibold text-zinc-900">
+                {bpjsKesPlain}
               </div>
             </div>
             <div className="rounded-lg bg-zinc-50 p-3">
               <div className="text-[11px] text-zinc-500">BPJS TK</div>
-              <div className="mt-0.5 font-mono text-xs font-semibold text-zinc-900">
-                {bpjsTkMasked}
+              <div className="mt-0.5 break-all font-mono text-xs font-semibold text-zinc-900">
+                {bpjsTkPlain}
               </div>
             </div>
           </div>
@@ -167,13 +182,13 @@ export default async function EmployeePortalPage() {
                 Penempatan Saya
               </h2>
             </div>
-            {employee.placements.length === 0 ? (
+            {placements.length === 0 ? (
               <div className="px-5 py-8 text-center text-xs text-zinc-500">
-                Belum ada riwayat penempatan di client.
+                Belum ada riwayat penempatan.
               </div>
             ) : (
               <div className="divide-y divide-zinc-200">
-                {employee.placements.map((p) => (
+                {placements.map((p) => (
                   <div key={p.id.toString()} className="px-5 py-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-sm font-medium text-zinc-900">
