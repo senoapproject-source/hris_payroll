@@ -5,6 +5,7 @@ import { getSession, hasAnyRole } from "@/lib/auth";
 import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
 import { decryptSensitive, encryptSensitive, maskSensitive } from "@/lib/crypto";
+import { getCompanyProfile } from "@/lib/company";
 import {
   isValidBankAccount,
   isValidBpjsKes,
@@ -229,7 +230,8 @@ export async function PATCH(
         : undefined;
 
     if (normalizedEmail) {
-      const [dupEmp, dupUser] = await Promise.all([
+      const [companyProfile, dupEmp, dupUser] = await Promise.all([
+        getCompanyProfile(),
         prisma.employee.findFirst({
           where: {
             deletedAt: null,
@@ -246,6 +248,17 @@ export async function PATCH(
           select: { id: true },
         }),
       ]);
+      if (
+        companyProfile.email &&
+        normalizedEmail === companyProfile.email.trim().toLowerCase()
+      ) {
+        return NextResponse.json(
+          {
+            error: `Email "${normalizedEmail}" adalah email resmi perusahaan dan tidak boleh digunakan untuk data karyawan.`,
+          },
+          { status: 409 }
+        );
+      }
       if (dupEmp) {
         return NextResponse.json(
           {

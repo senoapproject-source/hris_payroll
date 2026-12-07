@@ -9,6 +9,7 @@ import { recordAuditLog } from "@/lib/audit";
 import { encryptSensitive } from "@/lib/crypto";
 import { generateNextNik } from "@/lib/nik";
 import { assertInitialSetupCompleted, generateNextNumber } from "@/lib/numbering";
+import { getCompanyProfile } from "@/lib/company";
 import { createPasswordResetToken } from "@/lib/tokens";
 import {
   getPublicAppUrl,
@@ -284,7 +285,8 @@ export async function POST(req: NextRequest) {
     );
 
     if (normalizedEmail) {
-      const [existingEmpEmail, existingUser] = await Promise.all([
+      const [companyProfile, existingEmpEmail, existingUser] = await Promise.all([
+        getCompanyProfile(),
         prisma.employee.findFirst({
           where: {
             deletedAt: null,
@@ -297,6 +299,17 @@ export async function POST(req: NextRequest) {
           select: { id: true },
         }),
       ]);
+      if (
+        companyProfile.email &&
+        normalizedEmail === companyProfile.email.trim().toLowerCase()
+      ) {
+        return NextResponse.json(
+          {
+            error: `Email "${normalizedEmail}" adalah email resmi perusahaan dan tidak boleh digunakan untuk data karyawan.`,
+          },
+          { status: 409 }
+        );
+      }
       if (existingEmpEmail) {
         return NextResponse.json(
           {

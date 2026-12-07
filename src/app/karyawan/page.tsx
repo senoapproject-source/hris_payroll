@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { hasAnyRole, requireSession } from "@/lib/auth";
+import { getCompanyProfile } from "@/lib/company";
 import { AppShell } from "@/components/AppShell";
 import {
   EmployeesManager,
@@ -12,7 +13,7 @@ export default async function EmployeesPage() {
   const session = await requireSession(["admin", "owner", "hr", "finance", "manajer"]);
   const canEdit = hasAnyRole(session, ["admin", "hr"]);
 
-  const [employees, clients] = await Promise.all([
+  const [employees, clients, companyProfile] = await Promise.all([
     prisma.employee.findMany({
       where: { deletedAt: null },
       orderBy: { fullName: "asc" },
@@ -36,6 +37,7 @@ export default async function EmployeesPage() {
       orderBy: { name: "asc" },
       select: { id: true, code: true, name: true },
     }),
+    getCompanyProfile(),
   ]);
 
   const serializedEmployees: EmployeeListItem[] = employees.map((e) => {
@@ -95,6 +97,7 @@ export default async function EmployeesPage() {
         initialEmployees={serializedEmployees}
         clients={serializedClients}
         canEdit={canEdit}
+        companyEmail={companyProfile.email}
       />
     </AppShell>
   );

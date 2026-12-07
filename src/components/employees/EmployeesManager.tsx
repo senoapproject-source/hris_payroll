@@ -68,6 +68,7 @@ interface EmployeesManagerProps {
   initialEmployees: EmployeeListItem[];
   clients: ClientOption[];
   canEdit: boolean;
+  companyEmail?: string;
 }
 
 interface EmployeeFormState {
@@ -145,6 +146,7 @@ export function EmployeesManager({
   initialEmployees,
   clients,
   canEdit,
+  companyEmail = "",
 }: EmployeesManagerProps) {
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>("all");
@@ -168,6 +170,12 @@ export function EmployeesManager({
   const [copiedLink, setCopiedLink] = useState(false);
 
   const normalizedFormEmail = form.email.trim().toLowerCase();
+  const normalizedCompanyEmail = companyEmail.trim().toLowerCase();
+  const isCompanyOfficialEmail = Boolean(
+    normalizedFormEmail &&
+      normalizedCompanyEmail &&
+      normalizedFormEmail === normalizedCompanyEmail
+  );
   const duplicateEmployeeEmail = normalizedFormEmail
     ? initialEmployees.find(
         (e) =>
@@ -176,6 +184,7 @@ export function EmployeesManager({
           e.email.toLowerCase() === normalizedFormEmail
       )
     : undefined;
+  const hasEmailConflict = Boolean(duplicateEmployeeEmail) || isCompanyOfficialEmail;
 
   const isBpjsComplete = (e: EmployeeListItem) =>
     e.hasBpjsKes && e.hasBpjsTk;
@@ -860,12 +869,17 @@ export function EmployeesManager({
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
                     placeholder="nama@perusahaan.com"
                     className={`mt-1 w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
-                      duplicateEmployeeEmail
+                      hasEmailConflict
                         ? "border-red-400 bg-red-50/40 focus:border-red-600"
                         : "border-zinc-300 focus:border-zinc-900"
                     }`}
                   />
-                  {duplicateEmployeeEmail && (
+                  {isCompanyOfficialEmail && (
+                    <p className="mt-1 text-xs font-medium text-red-600">
+                      Email ini adalah email resmi perusahaan (Profil Perusahaan) dan tidak boleh digunakan untuk data karyawan. Gunakan email pribadi atau email kerja karyawan tersebut.
+                    </p>
+                  )}
+                  {!isCompanyOfficialEmail && duplicateEmployeeEmail && (
                     <p className="mt-1 text-xs font-medium text-red-600">
                       Email ini sudah dipakai oleh {duplicateEmployeeEmail.fullName} ({duplicateEmployeeEmail.nik}). Gunakan email lain.
                     </p>
@@ -1169,7 +1183,7 @@ export function EmployeesManager({
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || Boolean(duplicateEmployeeEmail)}
+                  disabled={saving || hasEmailConflict}
                   className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60"
                 >
                   {saving

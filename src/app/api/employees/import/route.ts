@@ -8,6 +8,7 @@ import { encryptSensitive } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
 import { generateNextNik } from "@/lib/nik";
 import { assertInitialSetupCompleted, generateNextNumber } from "@/lib/numbering";
+import { getCompanyProfile } from "@/lib/company";
 import {
   isValidBankAccount,
   isValidBpjsKes,
@@ -307,12 +308,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Cek Email yang sudah dipakai di database (karyawan aktif atau akun login)
+    // Cek Email yang sudah dipakai di database (karyawan aktif, akun login, atau email resmi perusahaan)
     const excelEmails = validRows
       .map((v) => v.email?.toLowerCase())
       .filter((e): e is string => Boolean(e));
     if (excelEmails.length > 0) {
-      const [existingEmpEmails, existingUserEmails] = await Promise.all([
+      const [companyProfile, existingEmpEmails, existingUserEmails] = await Promise.all([
+        getCompanyProfile(),
         prisma.employee.findMany({
           where: { deletedAt: null, email: { in: excelEmails, mode: "insensitive" } },
           select: { email: true },
@@ -322,13 +324,20 @@ export async function POST(req: NextRequest) {
           select: { email: true },
         }),
       ]);
+      const companyOfficialEmail = companyProfile.email.trim().toLowerCase();
       const usedEmailSet = new Set([
         ...existingEmpEmails.map((e) => (e.email || "").toLowerCase()),
         ...existingUserEmails.map((u) => u.email.toLowerCase()),
       ]);
       for (const row of validRows) {
         const em = row.email?.toLowerCase();
-        if (em && usedEmailSet.has(em)) {
+        if (em && companyOfficialEmail && em === companyOfficialEmail) {
+          errors.push({
+            row: 0,
+            nik: row.nik || "",
+            message: `Email "${em}" adalah email resmi perusahaan dan tidak boleh digunakan untuk data karyawan.`,
+          });
+        } else if (em && usedEmailSet.has(em)) {
           errors.push({
             row: 0,
             nik: row.nik || "",
