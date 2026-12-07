@@ -4,6 +4,11 @@ import { getSession } from "@/lib/auth";
 import { assertWritableLicense } from "@/lib/license";
 import { createPasswordResetToken } from "@/lib/tokens";
 import { recordAuditLog } from "@/lib/audit";
+import {
+  getPublicAppUrl,
+  sendBrevoEmail,
+  wrapEmailLayout,
+} from "@/lib/email";
 
 export async function POST(
   req: NextRequest,
@@ -66,12 +71,29 @@ export async function POST(
       return created;
     });
 
-    const resetUrl = `${req.nextUrl.origin}/reset-password?token=${rawToken}`;
+    const resetUrl = `${getPublicAppUrl(req.nextUrl.origin)}/reset-password?token=${rawToken}`;
+
+    const mailRes = await sendBrevoEmail({
+      toEmail: targetUser.email,
+      toName: targetUser.name,
+      subject: "Tautan Reset Kata Sandi — HRIS & Payroll",
+      htmlContent: wrapEmailLayout(
+        "Reset Kata Sandi oleh Administrator",
+        `
+          <p>Halo <strong>${targetUser.name}</strong>,</p>
+          <p>Administrator telah membuatkan tautan reset kata sandi untuk akun Anda. Klik tombol berikut untuk mengatur kata sandi baru (berlaku <strong>1 jam</strong>):</p>
+          <p style="margin: 22px 0;">
+            <a href="${resetUrl}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600;font-size:13px;">Atur Kata Sandi Baru</a>
+          </p>
+        `
+      ),
+    });
 
     return NextResponse.json({
       resetUrl,
       expiresAt: expiresAt.toISOString(),
       userName: targetUser.name,
+      emailSent: mailRes.sent,
     });
   } catch (err) {
     const message =

@@ -4,6 +4,13 @@ import { prisma } from "@/lib/db";
 import { getSession, hasAnyRole } from "@/lib/auth";
 import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
+import {
+  getPublicAppUrl,
+  isBrevoConfigured,
+  sendBrevoEmail,
+  wrapEmailLayout,
+} from "@/lib/email";
+import { formatRupiah } from "@/lib/format";
 
 const workflowSchema = z.object({
   action: z.enum(["hr_approve", "finance_approve", "reject", "lock"]),
@@ -185,7 +192,57 @@ export async function POST(
         },
         tx
       );
+      return;
     });
+
+    // Kirim notifikasi Slip Gaji terbit via Brevo saat periode dikunci (best-effort)
+    if (action === "lock" && isBrevoConfigured()) {
+      const slipsWithEmail = await prisma.payrollSlip.findMany({
+        where: { runId: latestRun.id },
+        include: {
+          employee: { select: { fullName: true, email: true } },
+        },
+      });
+      const portalUrl = `${getPublicAppUrl(req.nextUrl.origin)}/portal`;
+      const monthNames = [
+        "",
+        "Januari",
+        "Februari",
+        "Maret",
+        "April",
+        "Mei",
+        "Juni",
+        "Juli",
+        "Agustus",
+        "September",
+        "Oktober",
+        "November",
+        "Desember",
+      ];
+      const periodLabel = `${monthNames[period.month]} ${period.year}`;
+
+      await Promise.allSettled(
+        slipsWithEmail
+          .filter((s) => Boolean(s.employee.email))
+          .map((s) =>
+            sendBrevoEmail({
+              toEmail: s.employee.email!,
+              toName: s.employee.fullName,
+              subject: `Slip Gaji ${periodLabel} Tersedia — HRIS & Payroll`,
+              htmlContent: wrapEmailLayout(
+                `Slip Gaji Periode ${periodLabel}`,
+                `
+                  <p>Halo <strong>${s.employee.fullName}</strong>,</p>
+                  <p>Slip gaji Anda untuk periode <strong>${periodLabel}</strong> sudah diterbitkan dengan Take Home Pay sebesar <strong>${formatRupiah(s.takeHomePay)}</strong>.</p>
+                  <p style="margin: 22px 0;">
+                    <a href="${portalUrl}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600;font-size:13px;">Lihat &amp; Unduh Slip Gaji</a>
+                  </p>
+                `
+              ),
+            })
+          )
+      );
+    }
 
     return NextResponse.json({ ok: true });
   } catch (err) {

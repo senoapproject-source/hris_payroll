@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { getSession, hasAnyRole } from "@/lib/auth";
 import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
+import { sendBrevoEmail, wrapEmailLayout } from "@/lib/email";
+import { formatDateID } from "@/lib/format";
 
 const decideLeaveSchema = z.object({
   decision: z.enum(["approved", "rejected"]),
@@ -46,6 +48,7 @@ export async function PATCH(
 
     const before = await prisma.leaveRequest.findUnique({
       where: { id: leaveId },
+      include: { employee: { select: { fullName: true, email: true } } },
     });
     if (!before) {
       return NextResponse.json(
@@ -91,6 +94,24 @@ export async function PATCH(
 
       return leave;
     });
+
+    if (before.employee.email) {
+      const statusLabel =
+        updated.status === "approved" ? "DISETUJUI" : "DITOLAK";
+      await sendBrevoEmail({
+        toEmail: before.employee.email,
+        toName: before.employee.fullName,
+        subject: `Status Pengajuan Cuti/Izin: ${statusLabel}`,
+        htmlContent: wrapEmailLayout(
+          "Notifikasi Pengajuan Cuti / Izin",
+          `
+            <p>Halo <strong>${before.employee.fullName}</strong>,</p>
+            <p>Pengajuan cuti/izin Anda untuk tanggal <strong>${formatDateID(before.startDate)}</strong> s/d <strong>${formatDateID(before.endDate)}</strong> (${before.totalDays} hari) telah <strong>${statusLabel}</strong> oleh ${session.name}.</p>
+            ${updated.decisionNote ? `<p><strong>Catatan:</strong> ${updated.decisionNote}</p>` : ""}
+          `
+        ),
+      });
+    }
 
     return NextResponse.json({ data: { id: updated.id.toString(), status: updated.status } });
   } catch (err) {

@@ -11,6 +11,11 @@ import { generateNextNik } from "@/lib/nik";
 import { assertInitialSetupCompleted, generateNextNumber } from "@/lib/numbering";
 import { createPasswordResetToken } from "@/lib/tokens";
 import {
+  getPublicAppUrl,
+  sendBrevoEmail,
+  wrapEmailLayout,
+} from "@/lib/email";
+import {
   isValidBankAccount,
   isValidBpjsKes,
   isValidBpjsTk,
@@ -429,13 +434,38 @@ export async function POST(req: NextRequest) {
     });
 
     const activationUrl = result.activationToken
-      ? `${req.nextUrl.origin}/reset-password?token=${result.activationToken}`
+      ? `${getPublicAppUrl(req.nextUrl.origin)}/reset-password?token=${result.activationToken}`
       : null;
 
+    let emailSent = false;
     if (activationUrl && normalizedEmail) {
-      console.info(
-        `[HRIS Akun Baru] Email: ${normalizedEmail} | Role: ${parsed.data.accountRole} | Aktivasi (24j): ${activationUrl}`
-      );
+      const mailRes = await sendBrevoEmail({
+        toEmail: normalizedEmail,
+        toName: result.emp.fullName,
+        subject: `Aktivasi Akun HRIS & Payroll (${result.emp.nik})`,
+        htmlContent: wrapEmailLayout(
+          "Selamat Datang — Aktivasi Akun Anda",
+          `
+            <p>Halo <strong>${result.emp.fullName}</strong>,</p>
+            <p>Akun Anda di sistem <strong>HRIS &amp; Payroll</strong> telah dibuat dengan detail berikut:</p>
+            <ul style="padding-left: 18px; color: #3f3f46;">
+              <li><strong>NIK:</strong> ${result.emp.nik}</li>
+              <li><strong>Email Login:</strong> ${normalizedEmail}</li>
+              <li><strong>Role Akses:</strong> ${parsed.data.accountRole.toUpperCase()}</li>
+            </ul>
+            <p>Silakan klik tombol di bawah ini untuk membuat kata sandi dan mengaktifkan akun Anda (berlaku <strong>24 jam</strong>):</p>
+            <p style="margin: 22px 0;">
+              <a href="${activationUrl}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600;font-size:13px;">Aktifkan Akun &amp; Buat Password</a>
+            </p>
+          `
+        ),
+      });
+      emailSent = mailRes.sent;
+      if (!emailSent && process.env.NODE_ENV !== "production") {
+        console.info(
+          `[HRIS Akun Baru - DEV] Email: ${normalizedEmail} | Role: ${parsed.data.accountRole} | Aktivasi (24j): ${activationUrl}`
+        );
+      }
     }
 
     return NextResponse.json(
@@ -448,6 +478,7 @@ export async function POST(req: NextRequest) {
           email: normalizedEmail,
           accountRole: normalizedEmail ? parsed.data.accountRole : null,
           activationUrl,
+          emailSent,
         },
       },
       { status: 201 }

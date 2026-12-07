@@ -3,6 +3,12 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createPasswordResetToken } from "@/lib/tokens";
 import { recordAuditLog } from "@/lib/audit";
+import {
+  getPublicAppUrl,
+  isBrevoConfigured,
+  sendBrevoEmail,
+  wrapEmailLayout,
+} from "@/lib/email";
 
 const forgotSchema = z.object({
   email: z.string().trim().email("Format email tidak valid"),
@@ -22,7 +28,7 @@ export async function POST(req: NextRequest) {
     const email = parsed.data.email.toLowerCase();
     const user = await prisma.user.findUnique({
       where: { email },
-      select: { id: true, email: true, isActive: true },
+      select: { id: true, name: true, email: true, isActive: true },
     });
 
     const ipAddress =
@@ -30,8 +36,8 @@ export async function POST(req: NextRequest) {
       req.headers.get("x-real-ip") ||
       null;
 
-    const isDevNoEmail =
-      process.env.NODE_ENV !== "production" && !process.env.SMTP_HOST;
+    const brevoReady = isBrevoConfigured();
+    const isDevNoEmail = process.env.NODE_ENV !== "production" && !brevoReady;
 
     if (user && user.isActive) {
       const { rawToken, expiresAt } = await prisma.$transaction(async (tx) => {
@@ -51,10 +57,28 @@ export async function POST(req: NextRequest) {
       });
 
       const resetPath = `/reset-password?token=${rawToken}`;
+      const resetFullUrl = `${getPublicAppUrl(req.nextUrl.origin)}${resetPath}`;
 
-      if (isDevNoEmail) {
+      if (brevoReady) {
+        await sendBrevoEmail({
+          toEmail: user.email,
+          toName: user.name,
+          subject: "Permintaan Reset Kata Sandi — HRIS & Payroll",
+          htmlContent: wrapEmailLayout(
+            "Reset Kata Sandi",
+            `
+              <p>Halo <strong>${user.name}</strong>,</p>
+              <p>Kami menerima permintaan untuk mereset kata sandi akun Anda. Klik tombol di bawah ini untuk membuat kata sandi baru (berlaku <strong>1 jam</strong>, 1 kali pakai):</p>
+              <p style="margin: 22px 0;">
+                <a href="${resetFullUrl}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600;font-size:13px;">Buat Kata Sandi Baru</a>
+              </p>
+              <p style="font-size:12px;color:#52525b;">Jika Anda tidak meminta reset kata sandi, abaikan email ini.</p>
+            `
+          ),
+        });
+      } else if (isDevNoEmail) {
         console.info(
-          `[HRIS Password Reset - DEV] Email: ${user.email} | Exp: ${expiresAt.toISOString()} | Link: ${req.nextUrl.origin}${resetPath}`
+          `[HRIS Password Reset - DEV] Email: ${user.email} | Exp: ${expiresAt.toISOString()} | Link: ${resetFullUrl}`
         );
         return NextResponse.json({
           redirectUrl: resetPath,
@@ -68,7 +92,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!process.env.SMTP_HOST) {
+    if (!brevoReady) {
       return NextResponse.json({
         message:
           "Permintaan tercatat. Silakan hubungi Administrator perusahaan Anda untuk mendapatkan tautan reset kata sandi melalui menu Pengaturan.",

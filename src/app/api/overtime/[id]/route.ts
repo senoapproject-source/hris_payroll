@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { getSession, hasAnyRole } from "@/lib/auth";
 import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
+import { sendBrevoEmail, wrapEmailLayout } from "@/lib/email";
+import { formatDateID } from "@/lib/format";
 
 const decideOvertimeSchema = z.object({
   decision: z.enum(["approved", "rejected"]),
@@ -45,6 +47,7 @@ export async function PATCH(
 
     const before = await prisma.overtimeRecord.findUnique({
       where: { id: otId },
+      include: { employee: { select: { fullName: true, email: true } } },
     });
     if (!before) {
       return NextResponse.json(
@@ -89,6 +92,23 @@ export async function PATCH(
 
       return ot;
     });
+
+    if (before.employee.email) {
+      const statusLabel =
+        updated.status === "approved" ? "DISETUJUI" : "DITOLAK";
+      await sendBrevoEmail({
+        toEmail: before.employee.email,
+        toName: before.employee.fullName,
+        subject: `Status Pengajuan Lembur: ${statusLabel}`,
+        htmlContent: wrapEmailLayout(
+          "Notifikasi Pengajuan Lembur",
+          `
+            <p>Halo <strong>${before.employee.fullName}</strong>,</p>
+            <p>Pengajuan lembur Anda pada tanggal <strong>${formatDateID(before.workDate)}</strong> (${Number(before.hours)} jam) telah <strong>${statusLabel}</strong> oleh ${session.name}.</p>
+          `
+        ),
+      });
+    }
 
     return NextResponse.json({ data: { id: updated.id.toString(), status: updated.status } });
   } catch (err) {
