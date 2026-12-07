@@ -5,7 +5,7 @@ import { getSession, hasAnyRole } from "@/lib/auth";
 import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
 
-export const REIMBURSEMENT_CATEGORIES = [
+const REIMBURSEMENT_CATEGORIES = [
   "transport",
   "makan",
   "medis",
