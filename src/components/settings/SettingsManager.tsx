@@ -1194,13 +1194,19 @@ export function SettingsManager({
               </div>
             )}
 
-            <form onSubmit={handleCreateUser} className="mt-4 space-y-4">
+            <form
+              onSubmit={handleCreateUser}
+              autoComplete="off"
+              className="mt-4 space-y-4"
+            >
               <div>
                 <label className="block text-xs font-medium text-zinc-700">
                   Nama Lengkap *
                 </label>
                 <input
                   type="text"
+                  name="new_user_fullname"
+                  autoComplete="off"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -1215,6 +1221,8 @@ export function SettingsManager({
                 </label>
                 <input
                   type="email"
+                  name="new_user_email"
+                  autoComplete="off"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -1229,6 +1237,8 @@ export function SettingsManager({
                 </label>
                 <input
                   type="password"
+                  name="new_user_password"
+                  autoComplete="new-password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -1243,6 +1253,8 @@ export function SettingsManager({
                 </label>
                 <input
                   type="password"
+                  name="new_user_confirm_password"
+                  autoComplete="new-password"
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
