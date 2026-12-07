@@ -190,14 +190,41 @@ export default async function PayrollSlipPage(props: {
                 Penghasilan
               </h2>
               <div className="mt-3 space-y-2 text-xs">
-                {earnings.map((line) => (
-                  <div key={line.id.toString()} className="flex justify-between gap-2">
-                    <span className="text-zinc-700">{line.component.name}</span>
-                    <span className="font-mono font-medium text-zinc-900">
-                      {formatRupiah(line.amount)}
-                    </span>
-                  </div>
-                ))}
+                {earnings.map((line) => {
+                  const detail = line.calcDetail as {
+                    items?: { title: string; amount: string }[];
+                  } | null;
+                  const reimbItems =
+                    line.component.code === "REIMB" && Array.isArray(detail?.items)
+                      ? detail.items
+                      : null;
+                  return (
+                    <div key={line.id.toString()}>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-zinc-700">
+                          {line.component.name}
+                          {!line.component.isTaxable && (
+                            <span className="ml-1 text-[10px] text-emerald-700">
+                              (Non-PPh 21)
+                            </span>
+                          )}
+                        </span>
+                        <span className="font-mono font-medium text-zinc-900">
+                          {formatRupiah(line.amount)}
+                        </span>
+                      </div>
+                      {reimbItems && reimbItems.length > 0 && (
+                        <ul className="mt-1 space-y-0.5 pl-3 text-[11px] text-zinc-500">
+                          {reimbItems.map((ri, idx) => (
+                            <li key={idx}>
+                              • {ri.title} ({formatRupiah(BigInt(ri.amount))})
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               <div className="mt-4 flex justify-between border-t border-zinc-200 pt-2.5 text-xs font-bold text-zinc-900">
                 <span>Total Penghasilan Bruto</span>

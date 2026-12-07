@@ -16,6 +16,7 @@ import {
   LogOut,
   UserCircle2,
   CalendarClock,
+  ReceiptText,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -83,6 +84,12 @@ const FINANCE_NAV: NavItem[] = [
     href: "/payroll",
     icon: Wallet,
     roles: ["admin", "owner", "hr", "finance", "manajer"],
+  },
+  {
+    label: "Reimbursement",
+    href: "/reimbursement",
+    icon: ReceiptText,
+    roles: ["admin", "owner", "finance", "hr", "manajer"],
   },
   {
     label: "Billing",

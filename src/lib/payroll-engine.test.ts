@@ -167,3 +167,52 @@ test("karyawan tanpa nomor BPJS mencatat catatan peringatan dan BPJS = 0", () =>
   assert.equal(res.takeHomePay, 5_500_000n);
   assert.equal(res.notes.length, 2);
 });
+
+test("reimbursement (non-taxable, non-BPJS) menambah Take Home Pay utuh tanpa menaikkan PPh 21 atau BPJS", () => {
+  const baseInput = {
+    employeeId: 4n,
+    placementId: 13n,
+    ptkpStatus: "TK0",
+    hasBpjsKes: true,
+    hasBpjsTk: true,
+    lines: [
+      {
+        componentId: 1,
+        code: "BASIC",
+        name: "Gaji Pokok",
+        kind: "earning" as const,
+        isTaxable: true,
+        isBpjsBase: true,
+        amount: 6_000_000n,
+      },
+    ],
+  };
+
+  const withoutReimb = calculateEmployeePayroll(baseInput, SAMPLE_RULES);
+  const withReimb = calculateEmployeePayroll(
+    {
+      ...baseInput,
+      lines: [
+        ...baseInput.lines,
+        {
+          componentId: 99,
+          code: "REIMB",
+          name: "Reimbursement (Non-PPh 21)",
+          kind: "earning" as const,
+          isTaxable: false,
+          isBpjsBase: false,
+          amount: 750_000n,
+        },
+      ],
+    },
+    SAMPLE_RULES
+  );
+
+  // PPh 21 dan BPJS harus 100% identik (Reimbursement tidak dikenai pajak maupun BPJS)
+  assert.equal(withReimb.taxableGross, withoutReimb.taxableGross);
+  assert.equal(withReimb.pph21Total, withoutReimb.pph21Total);
+  assert.equal(withReimb.bpjsEmployeeTotal, withoutReimb.bpjsEmployeeTotal);
+  assert.equal(withReimb.bpjsCompanyTotal, withoutReimb.bpjsCompanyTotal);
+  // Take Home Pay bertambah utuh Rp 750.000
+  assert.equal(withReimb.takeHomePay, withoutReimb.takeHomePay + 750_000n);
+});

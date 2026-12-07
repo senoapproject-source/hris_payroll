@@ -8,6 +8,7 @@ import { daysUntil, formatDateID, formatRupiah } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
 import { PortalLeavesOvertimeManager } from "@/components/portal/PortalLeavesOvertimeManager";
 import { PortalProfileEditModal } from "@/components/portal/PortalProfileEditModal";
+import { PortalReimbursementManager } from "@/components/portal/PortalReimbursementManager";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,13 @@ export default async function EmployeePortalPage() {
           overtimeRecords: {
             orderBy: { workDate: "desc" },
             take: 20,
+          },
+          reimbursementRequests: {
+            orderBy: { createdAt: "desc" },
+            take: 20,
+            include: {
+              paidInPeriod: { select: { year: true, month: true } },
+            },
           },
           payrollSlips: {
             where: {
@@ -307,6 +315,24 @@ export default async function EmployeePortalPage() {
             hours: o.hours.toString(),
             reason: o.reason,
             status: o.status,
+          }))}
+        />
+
+        {/* Reimbursement Saya */}
+        <PortalReimbursementManager
+          items={employee.reimbursementRequests.map((r) => ({
+            id: r.id.toString(),
+            expenseDate: r.expenseDate.toISOString(),
+            category: r.category,
+            title: r.title,
+            description: r.description,
+            amount: r.amount.toString(),
+            hasReceipt: Boolean(r.receiptDataUrl),
+            status: r.status,
+            rejectionReason: r.rejectionReason,
+            paidInPeriod: r.paidInPeriod
+              ? { year: r.paidInPeriod.year, month: r.paidInPeriod.month }
+              : null,
           }))}
         />
 

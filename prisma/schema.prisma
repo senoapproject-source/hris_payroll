@@ -37,7 +37,8 @@ model User {
   bankBatches       BankTransferBatch[] @relation("BatchCreatedBy")
   createdInvoices   ClientInvoice[]     @relation("InvoiceCreatedBy")
   recordedPayments  ClientPayment[]     @relation("PaymentRecordedBy")
-  recordedCashTxs   CashTransaction[]   @relation("CashTxRecordedBy")
+  recordedCashTxs        CashTransaction[]      @relation("CashTxRecordedBy")
+  approvedReimbursements ReimbursementRequest[] @relation("ReimbursementApprover")
 
   @@map("users")
 }
@@ -232,8 +233,9 @@ model Employee {
   leaveRequests       LeaveRequest[]
   overtimeRecords     OvertimeRecord[]
   loans               Loan[]
-  payrollInputs       PayrollInput[]
-  payrollSlips        PayrollSlip[]
+  payrollInputs         PayrollInput[]
+  payrollSlips          PayrollSlip[]
+  reimbursementRequests ReimbursementRequest[]
 
   @@index([status, deletedAt])
   @@map("employees")
@@ -487,8 +489,9 @@ model PayrollPeriod {
   inputs      PayrollInput[]
   runs        PayrollRun[]
   bankBatches BankTransferBatch[]
-  invoices    ClientInvoice[]
-  cashTxs     CashTransaction[]
+  invoices           ClientInvoice[]
+  cashTxs            CashTransaction[]
+  paidReimbursements ReimbursementRequest[]
 
   @@unique([clientId, year, month])
   @@index([year, month, status])
@@ -703,4 +706,35 @@ model CashTransaction {
   @@index([cashAccountId, txDate])
   @@index([txType, category])
   @@map("cash_transactions")
+}
+
+// ==========================================
+// MODUL 8: REIMBURSEMENT KARYAWAN (NON-PPH 21)
+// ==========================================
+
+model ReimbursementRequest {
+  id              BigInt    @id @default(autoincrement())
+  employeeId      BigInt    @map("employee_id")
+  expenseDate     DateTime  @map("expense_date") @db.Date
+  category        String    @db.VarChar(40) // transport | makan | medis | perjalanan_dinas | operasional | lainnya
+  title           String    @db.VarChar(160)
+  description     String    @db.Text
+  amount          BigInt    // Rupiah utuh (Non-Objek PPh 21 & Non-BPJS)
+  receiptDataUrl  String?   @map("receipt_data_url") @db.Text
+  status          String    @default("pending") @db.VarChar(20) // pending | approved | rejected | paid
+  approvedBy      BigInt?   @map("approved_by")
+  approvedAt      DateTime? @map("approved_at") @db.Timestamptz(6)
+  rejectionReason String?   @map("rejection_reason") @db.Text
+  paidInPeriodId  BigInt?   @map("paid_in_period_id")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee     Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  approver     User?          @relation("ReimbursementApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
+  paidInPeriod PayrollPeriod? @relation(fields: [paidInPeriodId], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, status])
+  @@index([status, expenseDate])
+  @@index([paidInPeriodId])
+  @@map("reimbursement_requests")
 }

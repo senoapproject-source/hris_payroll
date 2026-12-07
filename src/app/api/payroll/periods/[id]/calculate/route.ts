@@ -90,6 +90,7 @@ export async function POST(
       periodInputs,
       activeLoans,
       approvedOvertimes,
+      approvedReimbursements,
       allPayComponents,
     ] = await Promise.all([
       loadActivePayrollRules(period.payDate),
@@ -121,12 +122,40 @@ export async function POST(
           workDate: { gte: periodStart, lte: periodEnd },
         },
       }),
+      prisma.reimbursementRequest.findMany({
+        where: {
+          employeeId: { in: activePlacements.map((p) => p.employeeId) },
+          status: "approved",
+          paidInPeriodId: null,
+        },
+        orderBy: { expenseDate: "asc" },
+      }),
       prisma.payComponent.findMany(),
     ]);
 
     const compByCode = new Map(allPayComponents.map((c) => [c.code, c]));
     const loanComponent = compByCode.get("LOAN_INST") || null;
     const otComponent = compByCode.get("OT") || null;
+
+    let reimbComponent = compByCode.get("REIMB") || null;
+    if (!reimbComponent && approvedReimbursements.length > 0) {
+      reimbComponent = await prisma.payComponent.upsert({
+        where: { code: "REIMB" },
+        update: {
+          name: "Reimbursement (Non-PPh 21)",
+          kind: "earning",
+          isTaxable: false,
+          isBpjsBase: false,
+        },
+        create: {
+          code: "REIMB",
+          name: "Reimbursement (Non-PPh 21)",
+          kind: "earning",
+          isTaxable: false,
+          isBpjsBase: false,
+        },
+      });
+    }
 
     // Ambil struktur gaji default client terbaru per componentId
     const clientDefaultByComp = new Map<number, (typeof clientStructures)[0]>();
@@ -288,7 +317,37 @@ export async function POST(
         }
       }
 
-      // 3. Input tambahan periode ini (lembur manual, bonus, potongan manual, dll.)
+      // 3. Reimbursement disetujui Finance yang belum dibayar (NON-PPh 21 & NON-BPJS)
+      if (reimbComponent) {
+        const empReimbs = approvedReimbursements.filter(
+          (r) => r.employeeId === emp.id
+        );
+        if (empReimbs.length > 0) {
+          const totalReimb = empReimbs.reduce((acc, r) => acc + r.amount, 0n);
+          if (totalReimb > 0n) {
+            lines.push({
+              componentId: reimbComponent.id,
+              code: reimbComponent.code,
+              name: reimbComponent.name,
+              kind: "earning",
+              isTaxable: false,
+              isBpjsBase: false,
+              amount: totalReimb,
+              calcDetail: {
+                source: "reimbursement_approved",
+                reimbursementIds: empReimbs.map((r) => r.id.toString()),
+                items: empReimbs.map((r) => ({
+                  id: r.id.toString(),
+                  title: r.title,
+                  amount: r.amount.toString(),
+                })),
+              },
+            });
+          }
+        }
+      }
+
+      // 4. Input tambahan periode ini (lembur manual, bonus, potongan manual, dll.)
       const empInputs = periodInputs.filter(
         (i) => i.employeeId === emp.id
       );

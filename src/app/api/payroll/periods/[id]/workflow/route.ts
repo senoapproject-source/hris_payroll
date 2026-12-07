@@ -179,6 +179,41 @@ export async function POST(
             lockedBy: session.id,
           },
         });
+
+        // Tandai semua reimbursement yang ikut dihitung di run ini sebagai sudah dibayar (paid)
+        const reimbLines = await tx.payrollSlipLine.findMany({
+          where: {
+            slip: { runId: latestRun.id },
+            component: { code: "REIMB" },
+          },
+          select: { calcDetail: true },
+        });
+        const paidReimbIds: bigint[] = [];
+        for (const rl of reimbLines) {
+          const detail = rl.calcDetail as { reimbursementIds?: string[] } | null;
+          if (Array.isArray(detail?.reimbursementIds)) {
+            for (const rid of detail.reimbursementIds) {
+              try {
+                paidReimbIds.push(BigInt(rid));
+              } catch {
+                // ignore invalid id
+              }
+            }
+          }
+        }
+        if (paidReimbIds.length > 0) {
+          await tx.reimbursementRequest.updateMany({
+            where: {
+              id: { in: paidReimbIds },
+              status: "approved",
+              paidInPeriodId: null,
+            },
+            data: {
+              status: "paid",
+              paidInPeriodId: period.id,
+            },
+          });
+        }
       }
 
       await recordAuditLog(
