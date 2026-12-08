@@ -92,7 +92,7 @@ export default async function DashboardPage() {
               Pantau karyawan aktif, client, penempatan, dan kontrak yang segera berakhir.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/clients"
               className="rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-50"
