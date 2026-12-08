@@ -25,6 +25,10 @@ import {
 } from "lucide-react";
 import { formatRupiah, formatDateID } from "@/lib/format";
 import { onlyDigits } from "@/lib/input-format";
+import {
+  PayrollDisbursementControls,
+  type DisburseCashAccount,
+} from "@/components/payroll/PayrollDisbursementControls";
 
 export interface SlipLineItem {
   id: string;
@@ -86,6 +90,9 @@ export interface PayrollPeriodDetail {
   clientName: string;
   year: number;
   month: number;
+  periodType?: string;
+  disbursedAt?: string | null;
+  cashAccounts?: DisburseCashAccount[];
   payDate: string;
   status: string;
   lockedAt: string | null;
@@ -375,6 +382,7 @@ export function PayrollDetailManager({ period, userRoles }: Props) {
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl font-semibold text-zinc-900">
               Payroll {MONTH_NAMES[period.month]} {period.year}
+              {period.periodType === "thr" ? " — THR Keagamaan" : ""}
             </h1>
             {period.latestRun && (
               <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-xs font-medium text-zinc-700">
@@ -470,16 +478,14 @@ export function PayrollDetailManager({ period, userRoles }: Props) {
               </button>
             )}
 
-          {(period.status === "finance_approved" || period.status === "locked") &&
-            isFinance && (
-              <a
-                href={`/api/payroll/periods/${period.id}/bank-export?format=generic`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 transition hover:bg-zinc-50"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Ekspor Transfer Bank (CSV)
-              </a>
-            )}
+          <PayrollDisbursementControls
+            periodId={period.id}
+            status={period.status}
+            disbursedAt={period.disbursedAt ?? null}
+            totalThp={totals.thp.toString()}
+            cashAccounts={period.cashAccounts ?? []}
+            isFinance={isFinance}
+          />
 
           {period.status === "finance_approved" && isFinance && (
             <button

@@ -19,6 +19,7 @@ export interface PortalLeaveItem {
 export interface PortalOvertimeItem {
   id: string;
   workDate: string;
+  dayType?: string;
   hours: string;
   reason: string | null;
   status: string;
@@ -27,6 +28,7 @@ export interface PortalOvertimeItem {
 interface Props {
   leaves: PortalLeaveItem[];
   overtimes: PortalOvertimeItem[];
+  remainingAnnualLeave?: number;
 }
 
 const LEAVE_TYPE_LABELS: Record<string, string> = {
@@ -34,15 +36,21 @@ const LEAVE_TYPE_LABELS: Record<string, string> = {
   sakit: "Sakit",
   izin: "Izin",
   cuti_khusus: "Cuti Khusus",
+  cuti_tanpa_gaji: "Cuti Tanpa Gaji (Unpaid)",
 };
 
 const STATUS_BADGE: Record<string, { label: string; className: string }> = {
   pending: { label: "Menunggu", className: "bg-amber-50 text-amber-700" },
   approved: { label: "Disetujui", className: "bg-emerald-50 text-emerald-700" },
   rejected: { label: "Ditolak", className: "bg-red-50 text-red-700" },
+  cancelled: { label: "Dibatalkan", className: "bg-zinc-100 text-zinc-500" },
 };
 
-export function PortalLeavesOvertimeManager({ leaves, overtimes }: Props) {
+export function PortalLeavesOvertimeManager({
+  leaves,
+  overtimes,
+  remainingAnnualLeave,
+}: Props) {
   const router = useRouter();
   const today = new Date().toISOString().slice(0, 10);
 
@@ -58,6 +66,7 @@ export function PortalLeavesOvertimeManager({ leaves, overtimes }: Props) {
   // Overtime modal
   const [otModal, setOtModal] = useState(false);
   const [workDate, setWorkDate] = useState(today);
+  const [dayType, setDayType] = useState<"workday" | "holiday_5day" | "holiday_6day">("workday");
   const [hours, setHours] = useState("2");
   const [otReason, setOtReason] = useState("");
   const [otErr, setOtErr] = useState("");
@@ -109,6 +118,7 @@ export function PortalLeavesOvertimeManager({ leaves, overtimes }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           workDate,
+          dayType,
           hours: Number(hours),
           reason: otReason,
         }),
@@ -145,6 +155,11 @@ export function PortalLeavesOvertimeManager({ leaves, overtimes }: Props) {
               <h2 className="text-sm font-semibold text-zinc-900">
                 Cuti &amp; Izin Saya
               </h2>
+              {typeof remainingAnnualLeave === "number" && (
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  Sisa Cuti: {remainingAnnualLeave} hr
+                </span>
+              )}
             </div>
             <button
               type="button"
@@ -330,6 +345,7 @@ export function PortalLeavesOvertimeManager({ leaves, overtimes }: Props) {
                   <option value="sakit">Sakit</option>
                   <option value="izin">Izin</option>
                   <option value="cuti_khusus">Cuti Khusus</option>
+                  <option value="cuti_tanpa_gaji">Cuti Tanpa Gaji (Unpaid Leave)</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -446,6 +462,24 @@ export function PortalLeavesOvertimeManager({ leaves, overtimes }: Props) {
                     className="w-full rounded-lg border border-zinc-300 px-3 py-2 font-mono text-xs text-zinc-900 focus:border-zinc-900 focus:outline-none"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-700">
+                  Jenis Hari Lembur (PP 35/2021) *
+                </label>
+                <select
+                  value={dayType}
+                  onChange={(e) =>
+                    setDayType(
+                      e.target.value as "workday" | "holiday_5day" | "holiday_6day"
+                    )
+                  }
+                  className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                >
+                  <option value="workday">Hari Kerja Biasa (1.5x jam ke-1, 2x jam berikutnya)</option>
+                  <option value="holiday_5day">Hari Libur / Akhir Pekan (5 Hari Kerja: 2x/3x/4x)</option>
+                  <option value="holiday_6day">Hari Libur Resmi (6 Hari Kerja: 2x/3x/4x)</option>
+                </select>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-zinc-700">

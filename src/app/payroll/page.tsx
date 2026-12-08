@@ -74,6 +74,8 @@ export default async function PayrollPage() {
       clientName: p.client.name,
       year: p.year,
       month: p.month,
+      periodType: p.periodType,
+      disbursedAt: p.disbursedAt ? p.disbursedAt.toISOString() : null,
       payDate: p.payDate.toISOString(),
       status: p.status,
       revisionNo: latestRun?.revisionNo ?? 0,

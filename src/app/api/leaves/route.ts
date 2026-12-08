@@ -8,7 +8,13 @@ import { recordAuditLog } from "@/lib/audit";
 const createLeaveSchema = z
   .object({
     employeeId: z.string().optional(),
-    leaveType: z.enum(["cuti_tahunan", "sakit", "izin", "cuti_khusus"]),
+    leaveType: z.enum([
+      "cuti_tahunan",
+      "sakit",
+      "izin",
+      "cuti_khusus",
+      "cuti_tanpa_gaji",
+    ]),
     startDate: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal mulai harus format YYYY-MM-DD"),
@@ -72,9 +78,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Fase 5.2: Validasi Saldo Cuti Tahunan
+    const year = start.getUTCFullYear();
+    if (parsed.data.leaveType === "cuti_tahunan") {
+      const balance = await prisma.leaveBalance.upsert({
+        where: { employeeId_year: { employeeId: targetEmployeeId, year } },
+        update: {},
+        create: { employeeId: targetEmployeeId, year, quotaDays: 12, usedDays: 0 },
+      });
+      const remainingDays =
+        balance.quotaDays + balance.carriedOverDays - balance.usedDays;
+      if (totalDays > remainingDays) {
+        return NextResponse.json(
+          {
+            error: `Sisa saldo cuti tahunan ${year} tidak mencukupi (sisa ${remainingDays} hari, diajukan ${totalDays} hari). Gunakan Cuti Tanpa Gaji jika kuota habis.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const ipAddress =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       null;
 
     const created = await prisma.$transaction(async (tx) => {

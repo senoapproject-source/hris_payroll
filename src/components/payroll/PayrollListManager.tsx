@@ -23,6 +23,8 @@ export interface PayrollPeriodRow {
   clientName: string;
   year: number;
   month: number;
+  periodType?: string;
+  disbursedAt?: string | null;
   payDate: string;
   status: string;
   revisionNo: number;
@@ -106,6 +108,7 @@ export function PayrollListManager({ periods, clients, canCreate }: Props) {
   const [clientId, setClientId] = useState(clients[0]?.id || "");
   const [year, setYear] = useState(String(defaultYear));
   const [month, setMonth] = useState(String(defaultMonth));
+  const [periodType, setPeriodType] = useState<"regular" | "thr">("regular");
   const [payDate, setPayDate] = useState(defaultPayDate);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -175,6 +178,7 @@ export function PayrollListManager({ periods, clients, canCreate }: Props) {
           clientId,
           year: Number(year),
           month: Number(month),
+          periodType,
           payDate,
         }),
       });
@@ -375,8 +379,20 @@ export function PayrollListManager({ periods, clients, canCreate }: Props) {
                   return (
                     <tr key={p.id} className="hover:bg-zinc-50/70">
                       <td className="px-4 py-3">
-                        <div className="font-medium text-zinc-900">
-                          {MONTH_NAMES[p.month]} {p.year}
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-zinc-900">
+                          <span>
+                            {MONTH_NAMES[p.month]} {p.year}
+                          </span>
+                          {p.periodType === "thr" && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                              THR
+                            </span>
+                          )}
+                          {p.disbursedAt && (
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                              Cair
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs text-zinc-500">
                           {p.revisionNo > 0
@@ -508,6 +524,22 @@ export function PayrollListManager({ periods, clients, canCreate }: Props) {
                       .
                     </div>
                   )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-700">
+                  Jenis Periode *
+                </label>
+                <select
+                  value={periodType}
+                  onChange={(e) =>
+                    setPeriodType(e.target.value as "regular" | "thr")
+                  }
+                  className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                >
+                  <option value="regular">Gaji Bulanan Reguler</option>
+                  <option value="thr">THR Keagamaan (PP 36/2021 Proporsional Masa Kerja)</option>
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

@@ -10,6 +10,9 @@ const createOvertimeSchema = z.object({
   workDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal lembur harus format YYYY-MM-DD"),
+  dayType: z
+    .enum(["workday", "holiday_5day", "holiday_6day"])
+    .default("workday"),
   hours: z.coerce
     .number()
     .min(0.5, "Minimal durasi lembur 0,5 jam")
@@ -56,8 +59,8 @@ export async function POST(req: NextRequest) {
     }
 
     const ipAddress =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       null;
 
     const created = await prisma.$transaction(async (tx) => {
@@ -65,6 +68,7 @@ export async function POST(req: NextRequest) {
         data: {
           employeeId: targetEmployeeId,
           workDate: new Date(`${parsed.data.workDate}T00:00:00.000Z`),
+          dayType: parsed.data.dayType,
           hours: parsed.data.hours,
           reason: parsed.data.reason,
           status: "pending",

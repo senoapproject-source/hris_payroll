@@ -39,6 +39,12 @@ model User {
   recordedPayments  ClientPayment[]     @relation("PaymentRecordedBy")
   recordedCashTxs        CashTransaction[]      @relation("CashTxRecordedBy")
   approvedReimbursements ReimbursementRequest[] @relation("ReimbursementApprover")
+  sessions               UserSession[]
+  createdCompensations   EmployeeCompensation[] @relation("CompCreatedBy")
+  approvedCompensations  EmployeeCompensation[] @relation("CompApprovedBy")
+  approvedLoans          Loan[]                 @relation("LoanApprovedBy")
+  createdJournals        JournalEntry[]         @relation("JournalCreatedBy")
+  recordedRemittances    StatutoryRemittance[]  @relation("RemittanceRecordedBy")
 
   @@map("users")
 }
@@ -105,6 +111,35 @@ model AuthToken {
   @@index([userId, type])
   @@index([expiresAt])
   @@map("auth_tokens")
+}
+
+model UserSession {
+  id        BigInt    @id @default(autoincrement())
+  userId    BigInt    @map("user_id")
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  ipAddress String?   @map("ip_address") @db.VarChar(64)
+  userAgent String?   @map("user_agent") @db.VarChar(255)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+model LoginAttempt {
+  id          BigInt   @id @default(autoincrement())
+  email       String   @db.VarChar(160)
+  ipAddress   String?  @map("ip_address") @db.VarChar(64)
+  succeeded   Boolean  @default(false)
+  attemptedAt DateTime @default(now()) @map("attempted_at") @db.Timestamptz(6)
+
+  @@index([email, attemptedAt])
+  @@index([ipAddress, attemptedAt])
+  @@map("login_attempts")
 }
 
 // ==========================================
@@ -217,37 +252,91 @@ model Employee {
   baseSalary         BigInt?   @map("base_salary") // Gaji pokok default karyawan (rupiah utuh)
   allowancePosition  BigInt?   @map("allowance_position") // Tunjangan jabatan (rupiah utuh)
   allowanceTransport BigInt?   @map("allowance_transport") // Tunjangan transport (rupiah utuh)
-  allowanceMeal      BigInt?   @map("allowance_meal") // Tunjangan makan (rupiah utuh)
-  hireDate           DateTime  @map("hire_date") @db.Date
-  status        String    @default("aktif") @db.VarChar(20) // aktif | nonaktif | resign
-  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  allowanceMeal         BigInt?   @map("allowance_meal") // Tunjangan makan (rupiah utuh)
+  managerId             BigInt?   @map("manager_id")
+  department            String?   @db.VarChar(80)
+  emergencyContactName  String?   @map("emergency_contact_name") @db.VarChar(120)
+  emergencyContactPhone String?   @map("emergency_contact_phone") @db.VarChar(30)
+  hireDate              DateTime  @map("hire_date") @db.Date
+  resignDate            DateTime? @map("resign_date") @db.Date
+  resignReason          String?   @map("resign_reason") @db.Text
+  status                String    @default("aktif") @db.VarChar(20) // aktif | nonaktif | resign
+  deletedAt             DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user                User?
-  documents           EmployeeDocument[]
-  employmentContracts EmploymentContract[]
-  placements          Placement[]
-  positionHistory     PositionHistory[]
-  attendanceRecords   AttendanceRecord[]
-  leaveRequests       LeaveRequest[]
-  overtimeRecords     OvertimeRecord[]
-  loans               Loan[]
+  user                  User?
+  manager               Employee?              @relation("EmployeeHierarchy", fields: [managerId], references: [id], onDelete: SetNull)
+  subordinates          Employee[]             @relation("EmployeeHierarchy")
+  documents             EmployeeDocument[]
+  compensations         EmployeeCompensation[]
+  leaveBalances         LeaveBalance[]
+  employmentContracts   EmploymentContract[]
+  placements            Placement[]
+  positionHistory       PositionHistory[]
+  attendanceRecords     AttendanceRecord[]
+  leaveRequests         LeaveRequest[]
+  overtimeRecords       OvertimeRecord[]
+  loans                 Loan[]
   payrollInputs         PayrollInput[]
   payrollSlips          PayrollSlip[]
   reimbursementRequests ReimbursementRequest[]
 
   @@index([status, deletedAt])
+  @@index([managerId])
   @@map("employees")
 }
 
+model EmployeeCompensation {
+  id                 BigInt    @id @default(autoincrement())
+  employeeId         BigInt    @map("employee_id")
+  effectiveFrom      DateTime  @map("effective_from") @db.Date
+  baseSalary         BigInt    @map("base_salary")
+  allowancePosition  BigInt    @default(0) @map("allowance_position")
+  allowanceTransport BigInt    @default(0) @map("allowance_transport")
+  allowanceMeal      BigInt    @default(0) @map("allowance_meal")
+  allowanceOther     BigInt    @default(0) @map("allowance_other")
+  reason             String    @db.VarChar(255)
+  skNumber           String?   @map("sk_number") @db.VarChar(80)
+  status             String    @default("pending") @db.VarChar(20) // pending | approved | rejected
+  createdBy          BigInt    @map("created_by")
+  approvedBy         BigInt?   @map("approved_by")
+  approvedAt         DateTime? @map("approved_at") @db.Timestamptz(6)
+  rejectionNote      String?   @map("rejection_note") @db.Text
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  creator  User     @relation("CompCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  approver User?    @relation("CompApprovedBy", fields: [approvedBy], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, status, effectiveFrom])
+  @@map("employee_compensations")
+}
+
+model LeaveBalance {
+  id              BigInt   @id @default(autoincrement())
+  employeeId      BigInt   @map("employee_id")
+  year            Int      @db.SmallInt
+  quotaDays       Int      @default(12) @map("quota_days") @db.SmallInt
+  carriedOverDays Int      @default(0) @map("carried_over_days") @db.SmallInt
+  usedDays        Int      @default(0) @map("used_days") @db.SmallInt
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, year])
+  @@map("leave_balances")
+}
+
 model EmployeeDocument {
-  id         BigInt    @id @default(autoincrement())
-  employeeId BigInt    @map("employee_id")
-  docType    String    @map("doc_type") @db.VarChar(30) // ktp | npwp | kontrak | ijazah | lainnya
-  filePath   String    @map("file_path") @db.VarChar(255)
-  expiresAt  DateTime? @map("expires_at") @db.Date
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id          BigInt    @id @default(autoincrement())
+  employeeId  BigInt    @map("employee_id")
+  docType     String    @map("doc_type") @db.VarChar(30) // ktp | npwp | kontrak | ijazah | kk | sertifikat | lainnya
+  title       String?   @db.VarChar(160)
+  filePath    String    @map("file_path") @db.VarChar(255)
+  fileDataUrl String?   @map("file_data_url") @db.Text
+  expiresAt   DateTime? @map("expires_at") @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   employee            Employee             @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   employmentContracts EmploymentContract[]
@@ -417,9 +506,10 @@ model OvertimeRecord {
   id         BigInt    @id @default(autoincrement())
   employeeId BigInt    @map("employee_id")
   workDate   DateTime  @map("work_date") @db.Date
+  dayType    String    @default("workday") @map("day_type") @db.VarChar(20) // workday | holiday_5day | holiday_6day
   hours      Decimal   @db.Decimal(5, 2)
   reason     String?   @db.Text
-  status     String    @default("pending") @db.VarChar(12) // pending | approved | rejected
+  status     String    @default("pending") @db.VarChar(12) // pending | approved | rejected | cancelled
   approvedBy BigInt?   @map("approved_by")
   approvedAt DateTime? @map("approved_at") @db.Timestamptz(6)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -433,21 +523,42 @@ model OvertimeRecord {
 }
 
 model Loan {
-  id                 BigInt   @id @default(autoincrement())
-  employeeId         BigInt   @map("employee_id")
+  id                 BigInt    @id @default(autoincrement())
+  employeeId         BigInt    @map("employee_id")
   principal          BigInt // Pokok pinjaman dalam rupiah utuh
-  monthlyInstallment BigInt   @map("monthly_installment")
-  startPeriod        DateTime @map("start_period") @db.Date
+  monthlyInstallment BigInt    @map("monthly_installment")
+  startPeriod        DateTime  @map("start_period") @db.Date
   remaining          BigInt // Sisa saldo rupiah utuh
-  status             String   @default("aktif") @db.VarChar(12) // aktif | lunas | dibatalkan
-  note               String?  @db.Text
-  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  status             String    @default("aktif") @db.VarChar(12) // pending | aktif | lunas | ditolak | dibatalkan
+  approvalStatus     String    @default("approved") @map("approval_status") @db.VarChar(20) // pending | approved | rejected
+  approvedBy         BigInt?   @map("approved_by")
+  approvedAt         DateTime? @map("approved_at") @db.Timestamptz(6)
+  disbursedCashTxId  BigInt?   @map("disbursed_cash_tx_id")
+  note               String?   @db.Text
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employee     Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  approver     User?         @relation("LoanApprovedBy", fields: [approvedBy], references: [id], onDelete: SetNull)
+  installments LoanPayment[]
 
   @@index([employeeId, status])
   @@map("loans")
+}
+
+model LoanPayment {
+  id       BigInt   @id @default(autoincrement())
+  loanId   BigInt   @map("loan_id")
+  periodId BigInt   @map("period_id")
+  amount   BigInt
+  paidAt   DateTime @default(now()) @map("paid_at") @db.Timestamptz(6)
+
+  loan   Loan          @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  period PayrollPeriod @relation(fields: [periodId], references: [id], onDelete: Restrict)
+
+  @@unique([loanId, periodId])
+  @@index([periodId])
+  @@map("loan_payments")
 }
 
 model PayrollInput {
@@ -473,27 +584,31 @@ model PayrollInput {
 // ==========================================
 
 model PayrollPeriod {
-  id        BigInt    @id @default(autoincrement())
-  clientId  BigInt    @map("client_id")
-  year      Int       @db.SmallInt
-  month     Int       @db.SmallInt
-  payDate   DateTime  @map("pay_date") @db.Date
-  status    String    @default("draft") @db.VarChar(20) // draft | calculated | hr_reviewed | finance_approved | locked
-  lockedAt  DateTime? @map("locked_at") @db.Timestamptz(6)
-  lockedBy  BigInt?   @map("locked_by")
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id         BigInt    @id @default(autoincrement())
+  clientId   BigInt    @map("client_id")
+  year       Int       @db.SmallInt
+  month      Int       @db.SmallInt
+  periodType String    @default("regular") @map("period_type") @db.VarChar(20) // regular | thr
+  payDate    DateTime  @map("pay_date") @db.Date
+  status     String    @default("draft") @db.VarChar(20) // draft | calculated | hr_reviewed | finance_approved | locked
+  lockedAt   DateTime? @map("locked_at") @db.Timestamptz(6)
+  lockedBy   BigInt?   @map("locked_by")
+  disbursedAt DateTime? @map("disbursed_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  client      Client              @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  locker      User?               @relation("PeriodLockedBy", fields: [lockedBy], references: [id], onDelete: SetNull)
-  inputs      PayrollInput[]
-  runs        PayrollRun[]
-  bankBatches BankTransferBatch[]
+  client             Client                 @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  locker             User?                  @relation("PeriodLockedBy", fields: [lockedBy], references: [id], onDelete: SetNull)
+  inputs             PayrollInput[]
+  runs               PayrollRun[]
+  bankBatches        BankTransferBatch[]
   invoices           ClientInvoice[]
   cashTxs            CashTransaction[]
   paidReimbursements ReimbursementRequest[]
+  loanPayments       LoanPayment[]
+  remittances        StatutoryRemittance[]
 
-  @@unique([clientId, year, month])
+  @@unique([clientId, year, month, periodType])
   @@index([year, month, status])
   @@map("payroll_periods")
 }
@@ -605,7 +720,11 @@ model ClientInvoice {
   subtotal        BigInt // Total item sebelum PPN (rupiah utuh)
   managementFee   BigInt   @default(0) @map("management_fee")
   ppnRateBps      Int      @default(1100) @map("ppn_rate_bps") @db.SmallInt // 1100 = 11.00%
+  ppnBaseMode     String   @default("full") @map("ppn_base_mode") @db.VarChar(20) // full | fee_only
   ppnAmount       BigInt   @default(0) @map("ppn_amount")
+  pph23RateBps    Int      @default(0) @map("pph23_rate_bps") @db.SmallInt // 200 = 2.00% atas jasa
+  pph23Amount     BigInt   @default(0) @map("pph23_amount")
+  fakturPajakNo   String?  @map("faktur_pajak_no") @db.VarChar(40)
   totalAmount     BigInt   @map("total_amount")
   paidAmount      BigInt   @default(0) @map("paid_amount")
   status          String   @default("draft") @db.VarChar(20) // draft | sent | partial | paid | overdue | void
@@ -680,6 +799,7 @@ model CashAccount {
 
   transactions   CashTransaction[]
   clientPayments ClientPayment[]
+  remittances    StatutoryRemittance[]
 
   @@map("cash_accounts")
 }
@@ -689,19 +809,23 @@ model CashTransaction {
   cashAccountId   BigInt   @map("cash_account_id")
   txDate          DateTime @map("tx_date") @db.Date
   txType          String   @map("tx_type") @db.VarChar(10) // in | out
-  category        String   @db.VarChar(30) // invoice_payment | payroll_disbursement | bpjs_pajak | operasional_vendor | sewa_aset | pelatihan | asuransi | lainnya
+  category        String   @db.VarChar(30) // invoice_payment | payroll_disbursement | bpjs_pajak | kasbon | operasional_vendor | sewa_aset | pelatihan | asuransi | lainnya | reversal
   amount          BigInt
   description     String   @db.VarChar(255)
   referenceNo     String?  @map("reference_no") @db.VarChar(100)
   invoiceId       BigInt?  @map("invoice_id")
   payrollPeriodId BigInt?  @map("payroll_period_id")
+  reversalOfId    BigInt?  @unique @map("reversal_of_id")
+  isReversed      Boolean  @default(false) @map("is_reversed")
   recordedBy      BigInt   @map("recorded_by")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  cashAccount   CashAccount    @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
-  invoice       ClientInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
-  payrollPeriod PayrollPeriod? @relation(fields: [payrollPeriodId], references: [id], onDelete: SetNull)
-  recorder      User           @relation("CashTxRecordedBy", fields: [recordedBy], references: [id], onDelete: Restrict)
+  cashAccount   CashAccount      @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
+  invoice       ClientInvoice?   @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  payrollPeriod PayrollPeriod?   @relation(fields: [payrollPeriodId], references: [id], onDelete: SetNull)
+  reversalOf    CashTransaction? @relation("CashTxReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy    CashTransaction? @relation("CashTxReversal")
+  recorder      User             @relation("CashTxRecordedBy", fields: [recordedBy], references: [id], onDelete: Restrict)
 
   @@index([cashAccountId, txDate])
   @@index([txType, category])
@@ -737,4 +861,84 @@ model ReimbursementRequest {
   @@index([status, expenseDate])
   @@index([paidInPeriodId])
   @@map("reimbursement_requests")
+}
+
+// ==========================================
+// MODUL 9: PAJAK, BPJS & AKUNTANSI (GL / DOUBLE-ENTRY)
+// ==========================================
+
+model StatutoryRemittance {
+  id              BigInt    @id @default(autoincrement())
+  payrollPeriodId BigInt    @map("payroll_period_id")
+  remittanceType  String    @map("remittance_type") @db.VarChar(30) // PPH21 | BPJS_KES | BPJS_TK
+  dueDate         DateTime  @map("due_date") @db.Date
+  amount          BigInt
+  status          String    @default("unpaid") @db.VarChar(20) // unpaid | paid
+  billingCode     String?   @map("billing_code") @db.VarChar(60)
+  ntpnOrRef       String?   @map("ntpn_or_ref") @db.VarChar(80)
+  paidDate        DateTime? @map("paid_date") @db.Date
+  cashAccountId   BigInt?   @map("cash_account_id")
+  recordedBy      BigInt?   @map("recorded_by")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  payrollPeriod PayrollPeriod @relation(fields: [payrollPeriodId], references: [id], onDelete: Cascade)
+  cashAccount   CashAccount?  @relation(fields: [cashAccountId], references: [id], onDelete: SetNull)
+  recorder      User?         @relation("RemittanceRecordedBy", fields: [recordedBy], references: [id], onDelete: SetNull)
+
+  @@unique([payrollPeriodId, remittanceType])
+  @@index([status, dueDate])
+  @@map("statutory_remittances")
+}
+
+model ChartOfAccount {
+  id            BigInt   @id @default(autoincrement())
+  code          String   @unique @db.VarChar(20)
+  name          String   @db.VarChar(140)
+  accountType   String   @map("account_type") @db.VarChar(20) // asset | liability | equity | revenue | expense
+  normalBalance String   @map("normal_balance") @db.VarChar(10) // debit | credit
+  accurateCode  String?  @map("accurate_code") @db.VarChar(30)
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lines JournalLine[]
+
+  @@index([accountType, isActive])
+  @@map("chart_of_accounts")
+}
+
+model JournalEntry {
+  id           BigInt   @id @default(autoincrement())
+  entryNo      String   @unique @map("entry_no") @db.VarChar(60)
+  entryDate    DateTime @map("entry_date") @db.Date
+  description  String   @db.VarChar(255)
+  sourceType   String   @map("source_type") @db.VarChar(30) // payroll_lock | payroll_disbursement | invoice_sent | invoice_payment | invoice_void | loan_disbursement | tax_remittance | cash_tx | manual
+  sourceId     String?  @map("source_id") @db.VarChar(64)
+  status       String   @default("posted") @db.VarChar(20) // posted | reversed
+  reversedById BigInt?  @map("reversed_by_id")
+  createdBy    BigInt   @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  creator User          @relation("JournalCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  lines   JournalLine[]
+
+  @@index([entryDate, status])
+  @@index([sourceType, sourceId])
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id        BigInt  @id @default(autoincrement())
+  journalId BigInt  @map("journal_id")
+  accountId BigInt  @map("account_id")
+  debit     BigInt  @default(0)
+  credit    BigInt  @default(0)
+  memo      String? @db.VarChar(255)
+
+  journal JournalEntry   @relation(fields: [journalId], references: [id], onDelete: Cascade)
+  account ChartOfAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([journalId])
+  @@index([accountId])
+  @@map("journal_lines")
 }

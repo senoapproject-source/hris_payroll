@@ -47,7 +47,9 @@ export async function PATCH(
 
     const before = await prisma.overtimeRecord.findUnique({
       where: { id: otId },
-      include: { employee: { select: { fullName: true, email: true } } },
+      include: {
+        employee: { select: { fullName: true, email: true, managerId: true } },
+      },
     });
     if (!before) {
       return NextResponse.json(
@@ -62,9 +64,35 @@ export async function PATCH(
       );
     }
 
+    // Fase 7.2: SoD — dilarang menyetujui lembur milik sendiri
+    if (session.employeeId && session.employeeId === before.employeeId) {
+      return NextResponse.json(
+        {
+          error:
+            "Pemisahan Tugas (SoD): Anda tidak dapat menyetujui lembur milik Anda sendiri.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const isHrOrAdmin = hasAnyRole(session, ["admin", "hr"]);
+    if (
+      !isHrOrAdmin &&
+      before.employee.managerId !== null &&
+      before.employee.managerId !== session.employeeId
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Anda hanya dapat memproses pengajuan lembur anggota tim di bawah supervisi Anda.",
+        },
+        { status: 403 }
+      );
+    }
+
     const ipAddress =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       null;
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -110,7 +138,9 @@ export async function PATCH(
       });
     }
 
-    return NextResponse.json({ data: { id: updated.id.toString(), status: updated.status } });
+    return NextResponse.json({
+      data: { id: updated.id.toString(), status: updated.status },
+    });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Gagal memproses persetujuan lembur.";
@@ -118,6 +148,7 @@ export async function PATCH(
   }
 }
 
+// Fase 6.2: Soft-cancel (dilarang hard delete)
 export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -161,19 +192,23 @@ export async function DELETE(
     }
 
     const ipAddress =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       null;
 
     await prisma.$transaction(async (tx) => {
-      await tx.overtimeRecord.delete({ where: { id: otId } });
+      const updated = await tx.overtimeRecord.update({
+        where: { id: otId },
+        data: { status: "cancelled" },
+      });
       await recordAuditLog(
         {
           userId: session.id,
-          action: "DELETE",
+          action: "CANCEL",
           entity: "overtime_records",
           entityId: otId,
           before: existing,
+          after: updated,
           ipAddress,
         },
         tx

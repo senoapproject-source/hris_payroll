@@ -9,6 +9,7 @@ const createPeriodSchema = z.object({
   clientId: z.string().min(1, "Client wajib dipilih"),
   year: z.coerce.number().int().min(2020).max(2100),
   month: z.coerce.number().int().min(1).max(12),
+  periodType: z.enum(["regular", "thr"]).default("regular"),
   payDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal gajian harus format YYYY-MM-DD"),
@@ -47,25 +48,28 @@ export async function POST(req: NextRequest) {
 
     const existing = await prisma.payrollPeriod.findUnique({
       where: {
-        clientId_year_month: {
+        clientId_year_month_periodType: {
           clientId,
           year: parsed.data.year,
           month: parsed.data.month,
+          periodType: parsed.data.periodType,
         },
       },
     });
     if (existing) {
+      const typeLabel = parsed.data.periodType === "thr" ? "THR" : "Reguler";
       return NextResponse.json(
         {
-          error: `Periode payroll ${parsed.data.month}/${parsed.data.year} untuk ${client.name} sudah ada.`,
+          error: `Periode payroll ${typeLabel} ${parsed.data.month}/${parsed.data.year} untuk ${client.name} sudah ada.`,
         },
         { status: 409 }
       );
     }
 
     const ipAddress =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      req.headers.get("x-relay-ip") ||
       req.headers.get("x-real-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       null;
 
     const created = await prisma.$transaction(async (tx) => {
@@ -74,6 +78,7 @@ export async function POST(req: NextRequest) {
           clientId,
           year: parsed.data.year,
           month: parsed.data.month,
+          periodType: parsed.data.periodType,
           payDate: new Date(`${parsed.data.payDate}T00:00:00.000Z`),
           status: "draft",
         },

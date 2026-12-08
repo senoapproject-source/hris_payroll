@@ -81,6 +81,17 @@ export async function PATCH(
       );
     }
 
+    // Fase 7.2: Pemisahan Tugas — dilarang menyetujui reimbursement milik sendiri
+    if (session.employeeId && session.employeeId === existing.employeeId) {
+      return NextResponse.json(
+        {
+          error:
+            "Pemisahan Tugas (SoD): Anda tidak dapat menyetujui atau menolak reimbursement milik Anda sendiri.",
+        },
+        { status: 403 }
+      );
+    }
+
     const nextStatus = parsed.data.action === "approve" ? "approved" : "rejected";
     const ipAddress =
       req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
@@ -214,7 +225,30 @@ export async function DELETE(
       );
     }
 
-    await prisma.reimbursementRequest.delete({ where: { id } });
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.reimbursementRequest.update({
+        where: { id },
+        data: {
+          status: "cancelled",
+          rejectionReason: "Dibatalkan oleh pengguna",
+        },
+      });
+      await recordAuditLog(
+        {
+          userId: session.id,
+          action: "CANCEL",
+          entity: "reimbursement_requests",
+          entityId: id,
+          before: existing,
+          after: updated,
+          ipAddress:
+            req.headers.get("x-real-ip") ||
+            req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+            null,
+        },
+        tx
+      );
+    });
     return NextResponse.json({ message: "Pengajuan reimbursement dibatalkan." });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Gagal membatalkan.";

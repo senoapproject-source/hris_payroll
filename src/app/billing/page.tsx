@@ -17,6 +17,17 @@ export default async function BillingPage() {
     redirect("/");
   }
 
+  // Fase 6.1: Otomatis tandai invoice yang sudah melewati jatuh tempo menjadi 'overdue'
+  const todayUtc = new Date();
+  todayUtc.setUTCHours(0, 0, 0, 0);
+  await prisma.clientInvoice.updateMany({
+    where: {
+      status: { in: ["sent", "partial"] },
+      dueDate: { lt: todayUtc },
+    },
+    data: { status: "overdue" },
+  });
+
   const [invoicesRaw, clientsRaw, cashAccountsRaw] = await Promise.all([
     prisma.clientInvoice.findMany({
       orderBy: [{ issueDate: "desc" }, { id: "desc" }],

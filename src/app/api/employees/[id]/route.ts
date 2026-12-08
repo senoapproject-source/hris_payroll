@@ -91,6 +91,10 @@ const updateEmployeeSchema = z.object({
   allowancePosition: z.union([z.string(), z.number()]).optional().nullable(),
   allowanceTransport: z.union([z.string(), z.number()]).optional().nullable(),
   allowanceMeal: z.union([z.string(), z.number()]).optional().nullable(),
+  managerId: z.string().optional().nullable(),
+  department: z.string().trim().max(80).optional().nullable(),
+  emergencyContactName: z.string().trim().max(120).optional().nullable(),
+  emergencyContactPhone: z.string().trim().max(30).optional().nullable(),
   status: z.enum(["aktif", "nonaktif", "resign"]).optional(),
 });
 
@@ -180,6 +184,12 @@ export async function GET(
       allowanceMeal:
         emp.allowanceMeal !== null ? emp.allowanceMeal.toString() : null,
       hireDate: emp.hireDate.toISOString(),
+      resignDate: emp.resignDate?.toISOString() || null,
+      resignReason: emp.resignReason || null,
+      managerId: emp.managerId ? emp.managerId.toString() : null,
+      department: emp.department || null,
+      emergencyContactName: emp.emergencyContactName || null,
+      emergencyContactPhone: emp.emergencyContactPhone || null,
       status: emp.status,
     },
   });
@@ -370,6 +380,25 @@ export async function PATCH(
             : {}),
           ...(parsed.data.allowanceMeal !== undefined
             ? { allowanceMeal: parseOptionalRupiah(parsed.data.allowanceMeal) }
+            : {}),
+          ...(parsed.data.managerId !== undefined
+            ? {
+                managerId:
+                  parsed.data.managerId &&
+                  /^\d+$/.test(parsed.data.managerId) &&
+                  BigInt(parsed.data.managerId) !== id
+                    ? BigInt(parsed.data.managerId)
+                    : null,
+              }
+            : {}),
+          ...(parsed.data.department !== undefined
+            ? { department: parsed.data.department || null }
+            : {}),
+          ...(parsed.data.emergencyContactName !== undefined
+            ? { emergencyContactName: parsed.data.emergencyContactName || null }
+            : {}),
+          ...(parsed.data.emergencyContactPhone !== undefined
+            ? { emergencyContactPhone: parsed.data.emergencyContactPhone || null }
             : {}),
           ...(parsed.data.status !== undefined
             ? { status: parsed.data.status }

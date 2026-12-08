@@ -11,6 +11,7 @@ import { PortalLeavesOvertimeManager } from "@/components/portal/PortalLeavesOve
 import { PortalProfileEditModal } from "@/components/portal/PortalProfileEditModal";
 import { PortalReimbursementManager } from "@/components/portal/PortalReimbursementManager";
 import { PortalAttendanceCard } from "@/components/portal/PortalAttendanceCard";
+import { PortalLoansSecurityPanel } from "@/components/portal/PortalLoansSecurityPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,14 @@ export default async function EmployeePortalPage() {
           attendanceRecords: {
             orderBy: { workDate: "desc" },
             take: 7,
+          },
+          leaveBalances: {
+            where: { year: new Date().getUTCFullYear() },
+            take: 1,
+          },
+          loans: {
+            orderBy: { createdAt: "desc" },
+            take: 10,
           },
           reimbursementRequests: {
             orderBy: { createdAt: "desc" },
@@ -324,6 +333,16 @@ export default async function EmployeePortalPage() {
 
         {/* Cuti & Lembur Saya */}
         <PortalLeavesOvertimeManager
+          remainingAnnualLeave={
+            employee.leaveBalances[0]
+              ? Math.max(
+                  0,
+                  employee.leaveBalances[0].quotaDays +
+                    employee.leaveBalances[0].carriedOverDays -
+                    employee.leaveBalances[0].usedDays
+                )
+              : 12
+          }
           leaves={employee.leaveRequests.map((l) => ({
             id: l.id.toString(),
             leaveType: l.leaveType,
@@ -337,9 +356,27 @@ export default async function EmployeePortalPage() {
           overtimes={employee.overtimeRecords.map((o) => ({
             id: o.id.toString(),
             workDate: o.workDate.toISOString(),
+            dayType: o.dayType,
             hours: o.hours.toString(),
             reason: o.reason,
             status: o.status,
+          }))}
+        />
+
+        {/* Kasbon, 1721-A1 & Keamanan 2FA */}
+        <PortalLoansSecurityPanel
+          employeeId={employee.id.toString()}
+          currentYear={new Date().getUTCFullYear()}
+          hasTotp={Boolean(session.hasTotp)}
+          loans={employee.loans.map((ln) => ({
+            id: ln.id.toString(),
+            principal: ln.principal.toString(),
+            monthlyInstallment: ln.monthlyInstallment.toString(),
+            remaining: ln.remaining.toString(),
+            startPeriod: ln.startPeriod.toISOString(),
+            status: ln.status,
+            approvalStatus: ln.approvalStatus,
+            note: ln.note,
           }))}
         />
 

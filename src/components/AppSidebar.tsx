@@ -18,6 +18,9 @@ import {
   CalendarClock,
   ReceiptText,
   Clock,
+  WalletCards,
+  ShieldCheck,
+  BookOpen,
   X,
 } from "lucide-react";
 
@@ -96,6 +99,12 @@ const FINANCE_NAV: NavItem[] = [
     roles: ["admin", "owner", "hr", "finance", "manajer"],
   },
   {
+    label: "Kasbon",
+    href: "/kasbon",
+    icon: WalletCards,
+    roles: ["admin", "owner", "finance", "hr", "manajer"],
+  },
+  {
     label: "Reimbursement",
     href: "/reimbursement",
     icon: ReceiptText,
@@ -111,6 +120,18 @@ const FINANCE_NAV: NavItem[] = [
     label: "Kas dan bank",
     href: "/kas-bank",
     icon: Landmark,
+    roles: ["admin", "owner", "finance", "manajer"],
+  },
+  {
+    label: "Pajak & BPJS",
+    href: "/pajak-bpjs",
+    icon: ShieldCheck,
+    roles: ["admin", "owner", "finance", "hr", "manajer"],
+  },
+  {
+    label: "Akuntansi (GL)",
+    href: "/akuntansi",
+    icon: BookOpen,
     roles: ["admin", "owner", "finance", "manajer"],
   },
 ];

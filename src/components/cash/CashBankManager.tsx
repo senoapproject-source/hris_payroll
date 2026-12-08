@@ -7,7 +7,7 @@ import {
   Plus,
   ArrowDownLeft,
   ArrowUpRight,
-  Trash2,
+  RotateCcw,
   X,
 } from "lucide-react";
 import { formatDateID, formatRupiah } from "@/lib/format";
@@ -35,6 +35,8 @@ export interface CashTxRow {
   description: string;
   referenceNo: string | null;
   invoiceId: string | null;
+  isReversed?: boolean;
+  reversalOfId?: string | null;
   recorderName: string;
 }
 
@@ -48,11 +50,13 @@ const CATEGORY_LABELS: Record<string, string> = {
   invoice_payment: "Pelunasan Invoice Client",
   payroll_disbursement: "Pencairan Gaji (Payroll)",
   bpjs_pajak: "Setor BPJS & Pajak",
+  kasbon: "Pencairan Kasbon Karyawan",
   operasional_vendor: "Operasional & Vendor",
   sewa_aset: "Sewa Kantor / Aset",
   pelatihan: "Pelatihan & Sertifikasi",
   asuransi: "Premi Asuransi",
   lainnya: "Lainnya",
+  reversal: "Pembalik (Reversal ERP)",
 };
 
 export function CashBankManager({ accounts, transactions, canManage }: Props) {
@@ -172,11 +176,22 @@ export function CashBankManager({ accounts, transactions, canManage }: Props) {
   }
 
   async function deleteTx(id: string) {
-    if (!window.confirm("Hapus transaksi kas/bank ini?")) return;
+    if (
+      !window.confirm(
+        "Balikkan (Reversal) transaksi ini? Sesuai standar ERP & akuntansi, sistem tidak menghapus riwayat melainkan membuat transaksi pembalik & jurnal pembalik."
+      )
+    ) {
+      return;
+    }
     const res = await fetch(`/api/cash/transactions?id=${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
-    if (res.ok) router.refresh();
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      window.alert(json.error || "Gagal membalik transaksi.");
+    } else {
+      router.refresh();
+    }
   }
 
   return (
@@ -373,14 +388,24 @@ export function CashBankManager({ accounts, transactions, canManage }: Props) {
                     </td>
                     {canManage && (
                       <td className="px-4 py-3 text-right">
-                        {!t.invoiceId && (
-                          <button
-                            type="button"
-                            onClick={() => deleteTx(t.id)}
-                            className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                        {t.isReversed ? (
+                          <span className="rounded bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500">
+                            Sudah Dibalik
+                          </span>
+                        ) : (
+                          !t.invoiceId &&
+                          !t.reversalOfId &&
+                          t.category !== "reversal" && (
+                            <button
+                              type="button"
+                              onClick={() => deleteTx(t.id)}
+                              title="Buat Reversal (Pembalik)"
+                              className="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-2 py-1 text-[10px] font-medium text-zinc-600 hover:bg-red-50 hover:text-red-700"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              Reversal
+                            </button>
+                          )
                         )}
                       </td>
                     )}

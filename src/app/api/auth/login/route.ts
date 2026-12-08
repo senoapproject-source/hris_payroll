@@ -2,13 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { setSessionCookie } from "@/lib/auth";
+import { getTrustedClientIp, setSessionCookie } from "@/lib/auth";
+import { decryptSensitive } from "@/lib/crypto";
+import { verifyTotpCode } from "@/lib/totp";
 import { recordAuditLog } from "@/lib/audit";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Format email tidak valid"),
   password: z.string().min(1, "Kata sandi wajib diisi"),
+  totpCode: z.string().trim().optional(),
 });
+
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_WINDOW_MS = 15 * 60 * 1000; // 15 menit
 
 export async function POST(req: NextRequest) {
   try {
@@ -23,6 +29,31 @@ export async function POST(req: NextRequest) {
     }
 
     const email = parsed.data.email.toLowerCase();
+    const ipAddress = getTrustedClientIp(req.headers);
+    const windowStart = new Date(Date.now() - LOCKOUT_WINDOW_MS);
+
+    // Fase 7.1: Rate Limit & Account Lockout (maks 5 gagal dalam 15 menit per email / IP)
+    const recentFailures = await prisma.loginAttempt.count({
+      where: {
+        succeeded: false,
+        attemptedAt: { gte: windowStart },
+        OR: [
+          { email },
+          ...(ipAddress ? [{ ipAddress }] : []),
+        ],
+      },
+    });
+
+    if (recentFailures >= MAX_FAILED_ATTEMPTS) {
+      return NextResponse.json(
+        {
+          error:
+            "Terlalu banyak percobaan login gagal. Akun dikunci sementara selama 15 menit demi keamanan.",
+        },
+        { status: 429 }
+      );
+    }
+
     const user = await prisma.user.findUnique({
       where: { email },
       include: {
@@ -31,6 +62,9 @@ export async function POST(req: NextRequest) {
     });
 
     if (!user || !user.isActive) {
+      await prisma.loginAttempt.create({
+        data: { email, ipAddress, succeeded: false },
+      });
       return NextResponse.json(
         { error: "Email atau kata sandi salah." },
         { status: 401 }
@@ -39,16 +73,41 @@ export async function POST(req: NextRequest) {
 
     const passwordValid = await bcrypt.compare(parsed.data.password, user.passwordHash);
     if (!passwordValid) {
+      await prisma.loginAttempt.create({
+        data: { email, ipAddress, succeeded: false },
+      });
       return NextResponse.json(
         { error: "Email atau kata sandi salah." },
         { status: 401 }
       );
     }
 
-    const ipAddress =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      null;
+    // Fase 7.1: Verifikasi 2FA TOTP jika diaktifkan pada akun
+    if (user.totpSecret) {
+      if (!parsed.data.totpCode) {
+        return NextResponse.json(
+          {
+            requireTotp: true,
+            message: "Masukkan 6 digit kode autentikator (2FA).",
+          },
+          { status: 200 }
+        );
+      }
+      const secretBase32 = decryptSensitive(user.totpSecret);
+      if (!verifyTotpCode(secretBase32, parsed.data.totpCode)) {
+        await prisma.loginAttempt.create({
+          data: { email, ipAddress, succeeded: false },
+        });
+        return NextResponse.json(
+          { error: "Kode autentikator 2FA tidak valid atau sudah kedaluwarsa." },
+          { status: 401 }
+        );
+      }
+    }
+
+    await prisma.loginAttempt.create({
+      data: { email, ipAddress, succeeded: true },
+    });
 
     await prisma.user.update({
       where: { id: user.id },
@@ -60,11 +119,14 @@ export async function POST(req: NextRequest) {
       action: "LOGIN",
       entity: "users",
       entityId: user.id,
-      after: { email: user.email },
+      after: { email: user.email, twoFactor: Boolean(user.totpSecret) },
       ipAddress,
     });
 
-    await setSessionCookie(user.id);
+    await setSessionCookie(user.id, {
+      ipAddress,
+      userAgent: req.headers.get("user-agent"),
+    });
 
     return NextResponse.json({
       user: {

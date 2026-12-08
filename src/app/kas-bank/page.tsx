@@ -63,6 +63,8 @@ export default async function KasBankPage() {
     description: t.description,
     referenceNo: t.referenceNo,
     invoiceId: t.invoiceId ? t.invoiceId.toString() : null,
+    isReversed: t.isReversed,
+    reversalOfId: t.reversalOfId ? t.reversalOfId.toString() : null,
     recorderName: t.recorder.name,
   }));
 

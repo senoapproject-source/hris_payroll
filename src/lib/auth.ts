@@ -22,11 +22,26 @@ export interface SessionUser {
   name: string;
   email: string;
   roles: RoleCode[];
+  hasTotp?: boolean;
 }
 
 interface SessionPayload {
   uid: string;
   exp: number;
+  sid?: string;
+}
+
+/**
+ * Mengambil IP klien dari header proxy tepercaya (Vercel x-vercel-forwarded-for / x-real-ip)
+ * sebelum fallback ke x-forwarded-for agar tidak mudah dipalsukan oleh header injeksi klien.
+ */
+export function getTrustedClientIp(headers: Headers): string | null {
+  const vercelIp = headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+  if (vercelIp) return vercelIp;
+  const realIp = headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  const fwd = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return fwd || null;
 }
 
 function getAuthSecret(): string {
@@ -44,14 +59,26 @@ function signPayload(data: string): string {
     .digest("base64url");
 }
 
-export function createSessionToken(userId: bigint): string {
+function hashSessionToken(rawToken: string): string {
+  return crypto.createHash("sha256").update(rawToken).digest("hex");
+}
+
+export function createSessionToken(userId: bigint): {
+  token: string;
+  expiresAt: Date;
+} {
+  const exp = Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS;
   const payload: SessionPayload = {
     uid: userId.toString(),
-    exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS,
+    exp,
+    sid: crypto.randomBytes(16).toString("hex"),
   };
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   const sig = signPayload(encoded);
-  return `${encoded}.${sig}`;
+  return {
+    token: `${encoded}.${sig}`,
+    expiresAt: new Date(exp * 1000),
+  };
 }
 
 export function verifySessionToken(token: string): SessionPayload | null {
@@ -79,8 +106,23 @@ export function verifySessionToken(token: string): SessionPayload | null {
   }
 }
 
-export async function setSessionCookie(userId: bigint): Promise<void> {
-  const token = createSessionToken(userId);
+export async function setSessionCookie(
+  userId: bigint,
+  meta?: { ipAddress?: string | null; userAgent?: string | null }
+): Promise<void> {
+  const { token, expiresAt } = createSessionToken(userId);
+  const tokenHash = hashSessionToken(token);
+
+  await prisma.userSession.create({
+    data: {
+      userId,
+      tokenHash,
+      ipAddress: meta?.ipAddress?.slice(0, 64) ?? null,
+      userAgent: meta?.userAgent?.slice(0, 255) ?? null,
+      expiresAt,
+    },
+  });
+
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
@@ -91,8 +133,25 @@ export async function setSessionCookie(userId: bigint): Promise<void> {
   });
 }
 
-export async function clearSessionCookie(): Promise<void> {
+export async function clearSessionCookie(opts?: {
+  revokeAllForUserId?: bigint;
+}): Promise<void> {
   const cookieStore = await cookies();
+  const currentToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+
+  if (opts?.revokeAllForUserId) {
+    await prisma.userSession.updateMany({
+      where: { userId: opts.revokeAllForUserId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  } else if (currentToken) {
+    const tokenHash = hashSessionToken(currentToken);
+    await prisma.userSession.updateMany({
+      where: { tokenHash, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
   cookieStore.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",
@@ -103,7 +162,7 @@ export async function clearSessionCookie(): Promise<void> {
 }
 
 /**
- * Mengambil user aktif beserta role terbarunya dari database berdasarkan cookie sesi.
+ * Mengambil user aktif beserta role terbarunya & memvalidasi status sesi di server (revocable session).
  */
 export async function getSession(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
@@ -120,6 +179,22 @@ export async function getSession(): Promise<SessionUser | null> {
     return null;
   }
 
+  // Untuk token baru yang memiliki sid, wajib terdaftar aktif & belum dicabut (revoked) di user_sessions
+  if (payload.sid) {
+    const tokenHash = hashSessionToken(token);
+    const dbSession = await prisma.userSession.findUnique({
+      where: { tokenHash },
+      select: { revokedAt: true, expiresAt: true },
+    });
+    if (
+      !dbSession ||
+      dbSession.revokedAt !== null ||
+      dbSession.expiresAt.getTime() < Date.now()
+    ) {
+      return null;
+    }
+  }
+
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
@@ -128,6 +203,7 @@ export async function getSession(): Promise<SessionUser | null> {
       name: true,
       email: true,
       isActive: true,
+      totpSecret: true,
       userRoles: {
         select: {
           role: { select: { code: true } },
@@ -144,6 +220,7 @@ export async function getSession(): Promise<SessionUser | null> {
     name: user.name,
     email: user.email,
     roles: user.userRoles.map((ur) => ur.role.code as RoleCode),
+    hasTotp: Boolean(user.totpSecret),
   };
 }
 
@@ -159,9 +236,6 @@ export function isEmployeeOnly(session: SessionUser): boolean {
   );
 }
 
-/**
- * Guard untuk halaman Server Component. Redirect ke /login jika belum login.
- */
 export async function requireSession(allowedRoles?: RoleCode[]): Promise<SessionUser> {
   const [session, setupDone] = await Promise.all([
     getSession(),

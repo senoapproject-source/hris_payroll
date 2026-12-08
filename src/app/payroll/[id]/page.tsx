@@ -26,7 +26,7 @@ export default async function PayrollDetailPage(props: {
     notFound();
   }
 
-  const [period, periodInputsRaw, activeClientPlacements, payComponentsRaw] =
+  const [period, periodInputsRaw, activeClientPlacements, payComponentsRaw, cashAccountsRaw] =
     await Promise.all([
       prisma.payrollPeriod.findUnique({
         where: { id: periodId },
@@ -111,6 +111,11 @@ export default async function PayrollDetailPage(props: {
       prisma.payComponent.findMany({
         where: { code: { not: "LOAN_INST" } },
         orderBy: [{ kind: "desc" }, { id: "asc" }],
+      }),
+      prisma.cashAccount.findMany({
+        where: { isActive: true },
+        orderBy: { code: "asc" },
+        select: { id: true, code: true, name: true },
       }),
     ]);
 
@@ -197,6 +202,13 @@ export default async function PayrollDetailPage(props: {
     clientName: period.client.name,
     year: period.year,
     month: period.month,
+    periodType: period.periodType,
+    disbursedAt: period.disbursedAt ? period.disbursedAt.toISOString() : null,
+    cashAccounts: cashAccountsRaw.map((c) => ({
+      id: c.id.toString(),
+      code: c.code,
+      name: c.name,
+    })),
     payDate: period.payDate.toISOString(),
     status: period.status,
     lockedAt: period.lockedAt ? period.lockedAt.toISOString() : null,

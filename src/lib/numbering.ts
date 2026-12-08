@@ -5,7 +5,9 @@ export type NumberingKey =
   | "nik_format"
   | "client_code_format"
   | "client_contract_format"
-  | "employee_contract_format";
+  | "employee_contract_format"
+  | "invoice_format"
+  | "journal_format";
 
 export interface NumberingConfig {
   prefix: string;
@@ -73,6 +75,32 @@ export const NUMBERING_REGISTRY: Record<NumberingKey, NumberingMeta> = {
       separator: "/",
       includeYear: true,
       seqDigits: 4,
+      nextSeq: 1,
+    },
+  },
+  invoice_format: {
+    key: "invoice_format",
+    label: "Nomor Invoice Client",
+    description: "Nomor faktur tagihan client otomatis (atomik, bebas duplikat).",
+    maxLength: 60,
+    defaults: {
+      prefix: "INV",
+      separator: "/",
+      includeYear: true,
+      seqDigits: 4,
+      nextSeq: 1,
+    },
+  },
+  journal_format: {
+    key: "journal_format",
+    label: "Nomor Jurnal Umum (GL)",
+    description: "Nomor entri jurnal akuntansi otomatis.",
+    maxLength: 60,
+    defaults: {
+      prefix: "JRN",
+      separator: "/",
+      includeYear: true,
+      seqDigits: 5,
       nextSeq: 1,
     },
   },
@@ -210,6 +238,20 @@ async function numberExists(
       return Boolean(
         await tx.employmentContract.findUnique({
           where: { contractNo: candidate },
+          select: { id: true },
+        })
+      );
+    case "invoice_format":
+      return Boolean(
+        await tx.clientInvoice.findUnique({
+          where: { invoiceNo: candidate },
+          select: { id: true },
+        })
+      );
+    case "journal_format":
+      return Boolean(
+        await tx.journalEntry.findUnique({
+          where: { entryNo: candidate },
           select: { id: true },
         })
       );

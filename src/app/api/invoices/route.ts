@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { getSession, hasAnyRole } from "@/lib/auth";
 import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
+import { generateNextNumber } from "@/lib/numbering";
 
 const createInvoiceSchema = z.object({
   clientId: z.string().min(1, "Client wajib dipilih"),
@@ -14,6 +15,9 @@ const createInvoiceSchema = z.object({
   issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal terbit harus YYYY-MM-DD"),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal jatuh tempo harus YYYY-MM-DD").optional().nullable(),
   ppnRatePercent: z.coerce.number().min(0).max(20).default(11),
+  ppnBaseMode: z.enum(["full", "fee_only"]).default("full"),
+  pph23RatePercent: z.coerce.number().min(0).max(15).default(0),
+  fakturPajakNo: z.string().trim().max(40).optional().nullable(),
   manualAmount: z.union([z.string(), z.number()]).optional().nullable(),
   manualDescription: z.string().trim().max(255).optional().nullable(),
   notes: z.string().trim().max(1000).optional().nullable(),
@@ -235,7 +239,15 @@ export async function POST(req: NextRequest) {
 
     const subtotal = lines.reduce((acc, l) => acc + l.lineTotal, 0n);
     const ppnRateBps = Math.round(parsed.data.ppnRatePercent * 100);
-    const ppnAmount = (subtotal * BigInt(ppnRateBps) + 5000n) / 10000n;
+    // Fase 8: Mendukung PPN atas seluruh tagihan ('full') ATAU khusus Management Fee ('fee_only') sesuai PMK outsourcing
+    const dppPpn =
+      parsed.data.ppnBaseMode === "fee_only" && managementFee > 0n
+        ? managementFee
+        : subtotal;
+    const ppnAmount = (dppPpn * BigInt(ppnRateBps) + 5000n) / 10000n;
+    const pph23RateBps = Math.round(parsed.data.pph23RatePercent * 100);
+    const dppPph23 = managementFee > 0n ? managementFee : subtotal;
+    const pph23Amount = (dppPph23 * BigInt(pph23RateBps) + 5000n) / 10000n;
     const totalAmount = subtotal + ppnAmount;
 
     const issueDate = new Date(`${parsed.data.issueDate}T00:00:00.000Z`);
@@ -245,19 +257,18 @@ export async function POST(req: NextRequest) {
       : new Date(issueDate.getTime() + topDays * 24 * 60 * 60 * 1000);
 
     const ipAddress =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       null;
 
-    const yearStr = String(issueDate.getUTCFullYear());
-    const monthStr = String(issueDate.getUTCMonth() + 1).padStart(2, "0");
-
     const created = await prisma.$transaction(async (tx) => {
-      const countThisMonth = await tx.clientInvoice.count({
-        where: { invoiceNo: { startsWith: `INV/${yearStr}/${monthStr}/` } },
-      });
-      const seq = String(countThisMonth + 1).padStart(4, "0");
-      const invoiceNo = `INV/${yearStr}/${monthStr}/${seq}`;
+      // Fase 6.1: Penomoran invoice atomik memakai pg_advisory_xact_lock (0% race condition)
+      const invoiceNo = await generateNextNumber(
+        tx,
+        "invoice_format",
+        issueDate,
+        session.id
+      );
 
       const inv = await tx.clientInvoice.create({
         data: {
@@ -272,7 +283,11 @@ export async function POST(req: NextRequest) {
           subtotal,
           managementFee,
           ppnRateBps,
+          ppnBaseMode: parsed.data.ppnBaseMode,
           ppnAmount,
+          pph23RateBps,
+          pph23Amount,
+          fakturPajakNo: parsed.data.fakturPajakNo || null,
           totalAmount,
           paidAmount: 0n,
           status: "draft",

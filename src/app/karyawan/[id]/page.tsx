@@ -10,6 +10,7 @@ import {
   EmployeeDetailManager,
   type ClientWithContracts,
 } from "@/components/employees/EmployeeDetailManager";
+import { EmployeeLifecyclePanel } from "@/components/employees/EmployeeLifecyclePanel";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ export default async function EmployeeDetailPage({
 }) {
   const session = await requireSession(["admin", "owner", "hr", "finance", "manajer"]);
   const canEdit = hasAnyRole(session, ["admin", "hr"]);
+  const canApproveComp = hasAnyRole(session, ["admin", "finance", "owner"]);
 
   const { id: rawId } = await params;
   let employeeId: bigint;
@@ -29,7 +31,7 @@ export default async function EmployeeDetailPage({
     notFound();
   }
 
-  const [emp, rawClients] = await Promise.all([
+  const [emp, rawClients, managerCandidates] = await Promise.all([
     prisma.employee.findFirst({
       where: { id: employeeId, deletedAt: null },
       include: {
@@ -42,6 +44,14 @@ export default async function EmployeeDetailPage({
         },
         employmentContracts: { orderBy: { startDate: "desc" } },
         positionHistory: { orderBy: { effectiveDate: "desc" } },
+        compensations: {
+          orderBy: [{ effectiveFrom: "desc" }, { id: "desc" }],
+          include: {
+            creator: { select: { name: true } },
+            approver: { select: { name: true } },
+          },
+        },
+        documents: { orderBy: { createdAt: "desc" } },
       },
     }),
     prisma.client.findMany({
@@ -53,6 +63,11 @@ export default async function EmployeeDetailPage({
           select: { id: true, contractNo: true, endDate: true },
         },
       },
+    }),
+    prisma.employee.findMany({
+      where: { deletedAt: null, status: "aktif", id: { not: employeeId } },
+      orderBy: { fullName: "asc" },
+      select: { id: true, nik: true, fullName: true },
     }),
   ]);
 
@@ -198,6 +213,63 @@ export default async function EmployeeDetailPage({
           }))}
           clients={clients}
           canEdit={canEdit}
+        />
+
+        <EmployeeLifecyclePanel
+          employeeId={emp.id.toString()}
+          employeeStatus={emp.status}
+          resignDate={emp.resignDate ? emp.resignDate.toISOString() : null}
+          resignReason={emp.resignReason}
+          orgInfo={{
+            managerId: emp.managerId ? emp.managerId.toString() : null,
+            department: emp.department,
+            emergencyContactName: emp.emergencyContactName,
+            emergencyContactPhone: emp.emergencyContactPhone,
+          }}
+          currentComp={{
+            baseSalary: emp.baseSalary !== null ? emp.baseSalary.toString() : null,
+            allowancePosition:
+              emp.allowancePosition !== null
+                ? emp.allowancePosition.toString()
+                : null,
+            allowanceTransport:
+              emp.allowanceTransport !== null
+                ? emp.allowanceTransport.toString()
+                : null,
+            allowanceMeal:
+              emp.allowanceMeal !== null ? emp.allowanceMeal.toString() : null,
+          }}
+          compensations={emp.compensations.map((c) => ({
+            id: c.id.toString(),
+            effectiveFrom: c.effectiveFrom.toISOString(),
+            baseSalary: c.baseSalary.toString(),
+            allowancePosition: c.allowancePosition.toString(),
+            allowanceTransport: c.allowanceTransport.toString(),
+            allowanceMeal: c.allowanceMeal.toString(),
+            allowanceOther: c.allowanceOther.toString(),
+            reason: c.reason,
+            skNumber: c.skNumber,
+            status: c.status,
+            creatorName: c.creator.name,
+            approverName: c.approver?.name ?? null,
+            rejectionNote: c.rejectionNote,
+          }))}
+          documents={emp.documents.map((d) => ({
+            id: d.id.toString(),
+            docType: d.docType,
+            title: d.title || d.filePath,
+            filePath: d.filePath,
+            fileDataUrl: d.fileDataUrl,
+            expiresAt: d.expiresAt ? d.expiresAt.toISOString() : null,
+            createdAt: d.createdAt.toISOString(),
+          }))}
+          managerOptions={managerCandidates.map((m) => ({
+            id: m.id.toString(),
+            nik: m.nik,
+            fullName: m.fullName,
+          }))}
+          canEditHr={canEdit}
+          canApproveComp={canApproveComp}
         />
       </div>
     </AppShell>

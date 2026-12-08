@@ -34,6 +34,8 @@ const setupSchema = z.object({
   client_code_format: singleRuleSchema,
   client_contract_format: singleRuleSchema,
   employee_contract_format: singleRuleSchema,
+  invoice_format: singleRuleSchema.optional(),
+  journal_format: singleRuleSchema.optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -59,8 +61,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const resolvedConfigs: Record<string, NumberingConfig> = {};
     for (const key of ALL_NUMBERING_KEYS) {
-      const cfg = parsed.data[key] as NumberingConfig;
+      const cfg =
+        (parsed.data[key] as NumberingConfig | undefined) ??
+        NUMBERING_REGISTRY[key].defaults;
+      resolvedConfigs[key] = cfg;
       const preview = formatNumberPreview(key, cfg);
       const maxLen = NUMBERING_REGISTRY[key].maxLength;
       if (preview.length > maxLen) {
@@ -101,12 +107,12 @@ export async function POST(req: NextRequest) {
         await tx.appSetting.upsert({
           where: { key },
           update: {
-            valueJson: parsed.data[key] as unknown as Prisma.InputJsonValue,
+            valueJson: resolvedConfigs[key] as unknown as Prisma.InputJsonValue,
             updatedBy: session.id,
           },
           create: {
             key,
-            valueJson: parsed.data[key] as unknown as Prisma.InputJsonValue,
+            valueJson: resolvedConfigs[key] as unknown as Prisma.InputJsonValue,
             updatedBy: session.id,
           },
         });

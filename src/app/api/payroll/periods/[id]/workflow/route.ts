@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { getSession, hasAnyRole } from "@/lib/auth";
 import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
+import { postJournalEntry } from "@/lib/accounting";
 import {
   getPublicAppUrl,
   isBrevoConfigured,
@@ -48,7 +49,14 @@ export async function POST(
     const period = await prisma.payrollPeriod.findUnique({
       where: { id: periodId },
       include: {
-        runs: { orderBy: { revisionNo: "desc" }, take: 1 },
+        client: { select: { name: true, code: true } },
+        runs: {
+          orderBy: { revisionNo: "desc" },
+          take: 1,
+          include: {
+            approvals: { orderBy: { decidedAt: "desc" } },
+          },
+        },
       },
     });
     if (!period) {
@@ -74,7 +82,16 @@ export async function POST(
 
     const { action, note } = parsed.data;
 
-    // Cek RBAC & transisi status bertingkat
+    // Fase 7.2: Pemisahan Tugas (Segregation of Duties)
+    // Cek jumlah user aktif yang punya role Finance/Admin agar pilot 1-user tidak macet,
+    // namun begitu ada >= 2 staf, 1 orang dilarang menyetujui tahap HR sekaligus Finance!
+    const financeOrAdminCount = await prisma.user.count({
+      where: {
+        isActive: true,
+        userRoles: { some: { role: { code: { in: ["admin", "finance"] } } } },
+      },
+    });
+
     if (action === "hr_approve") {
       if (!hasAnyRole(session, ["admin", "hr"])) {
         return NextResponse.json(
@@ -101,6 +118,22 @@ export async function POST(
           { status: 409 }
         );
       }
+      const lastHrApprove = latestRun.approvals.find(
+        (a) => a.step === "hr_review" && a.decision === "approve"
+      );
+      if (
+        financeOrAdminCount >= 2 &&
+        lastHrApprove &&
+        lastHrApprove.decidedBy === session.id
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Pemisahan Tugas (SoD): Pengguna yang menyetujui Review HR tidak boleh merangkap menyetujui tahap Finance.",
+          },
+          { status: 403 }
+        );
+      }
     } else if (action === "lock") {
       if (!hasAnyRole(session, ["admin", "finance"])) {
         return NextResponse.json(
@@ -115,14 +148,29 @@ export async function POST(
         );
       }
     } else if (action === "reject") {
-      if (!hasAnyRole(session, ["admin", "hr", "finance"])) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      // Stage-bound reject: HR hanya reject di tahap calculated/hr_reviewed; Finance di hr_reviewed/finance_approved
+      if (period.status === "calculated" || period.status === "hr_reviewed") {
+        if (!hasAnyRole(session, ["admin", "hr", "finance"])) {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+      } else if (period.status === "finance_approved") {
+        if (!hasAnyRole(session, ["admin", "finance"])) {
+          return NextResponse.json(
+            { error: "Hanya Finance atau Admin yang dapat membatalkan persetujuan Finance." },
+            { status: 403 }
+          );
+        }
+      } else {
+        return NextResponse.json(
+          { error: "Status periode saat ini tidak dapat di-reject." },
+          { status: 409 }
+        );
       }
     }
 
     const ipAddress =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       null;
 
     await prisma.$transaction(async (tx) => {
@@ -156,7 +204,9 @@ export async function POST(
         });
       } else if (action === "reject") {
         const step =
-          period.status === "hr_reviewed" ? "finance_approval" : "hr_review";
+          period.status === "hr_reviewed" || period.status === "finance_approved"
+            ? "finance_approval"
+            : "hr_review";
         await tx.payrollApproval.create({
           data: {
             runId: latestRun.id,
@@ -171,55 +221,238 @@ export async function POST(
           data: { status: "calculated" },
         });
       } else if (action === "lock") {
+        const now = new Date();
         await tx.payrollPeriod.update({
           where: { id: period.id },
           data: {
             status: "locked",
-            lockedAt: new Date(),
+            lockedAt: now,
             lockedBy: session.id,
           },
         });
 
-        // Tandai semua reimbursement yang ikut dihitung di run ini sebagai sudah dibayar (paid)
-        const reimbLines = await tx.payrollSlipLine.findMany({
-          where: {
-            slip: { runId: latestRun.id },
-            component: { code: "REIMB" },
+        const slips = await tx.payrollSlip.findMany({
+          where: { runId: latestRun.id },
+          include: {
+            lines: { include: { component: true } },
           },
-          select: { calcDetail: true },
         });
+
+        let totalGross = 0n;
+        let totalReimb = 0n;
+        let totalLoanCut = 0n;
+        let totalOtherDeduction = 0n;
+        let totalBpjsEmp = 0n;
+        let totalBpjsComp = 0n;
+        let totalPph21 = 0n;
+        let totalThp = 0n;
+
         const paidReimbIds: bigint[] = [];
-        for (const rl of reimbLines) {
-          const detail = rl.calcDetail as { reimbursementIds?: string[] } | null;
-          if (Array.isArray(detail?.reimbursementIds)) {
-            for (const rid of detail.reimbursementIds) {
-              try {
-                paidReimbIds.push(BigInt(rid));
-              } catch {
-                // ignore invalid id
+        const loanCuts: { loanId: bigint; amount: bigint }[] = [];
+
+        for (const sl of slips) {
+          totalGross += sl.grossTotal;
+          totalBpjsEmp += sl.bpjsEmployeeTotal;
+          totalBpjsComp += sl.bpjsCompanyTotal;
+          totalPph21 += sl.pph21Total;
+          totalThp += sl.takeHomePay;
+
+          for (const ln of sl.lines) {
+            if (ln.component.code === "REIMB") {
+              totalReimb += ln.amount;
+              const detail = ln.calcDetail as { reimbursementIds?: string[] } | null;
+              if (Array.isArray(detail?.reimbursementIds)) {
+                for (const rid of detail.reimbursementIds) {
+                  try {
+                    paidReimbIds.push(BigInt(rid));
+                  } catch {
+                    // ignore
+                  }
+                }
               }
+            } else if (ln.component.code === "LOAN_INST") {
+              totalLoanCut += ln.amount;
+              const detail = ln.calcDetail as { loanId?: string } | null;
+              if (detail?.loanId) {
+                try {
+                  loanCuts.push({
+                    loanId: BigInt(detail.loanId),
+                    amount: ln.amount,
+                  });
+                } catch {
+                  // ignore
+                }
+              }
+            } else if (ln.component.kind === "deduction") {
+              totalOtherDeduction += ln.amount;
             }
           }
         }
+
+        // 1. Ikat Reimbursement ke periode terkunci agar tidak pernah dihitung 2x
+        //    (status menjadi 'paid' saat pencairan bank dikonfirmasi)
         if (paidReimbIds.length > 0) {
           await tx.reimbursementRequest.updateMany({
             where: {
               id: { in: paidReimbIds },
-              status: "approved",
               paidInPeriodId: null,
             },
             data: {
-              status: "paid",
               paidInPeriodId: period.id,
             },
           });
         }
+
+        // 2. Fase 5.4: Kurangi sisa saldo Kasbon (Loan.remaining) secara atomik & anti-potong-lebih
+        for (const lc of loanCuts) {
+          const loan = await tx.loan.findUnique({ where: { id: lc.loanId } });
+          if (!loan) continue;
+          const alreadyRecorded = await tx.loanPayment.findUnique({
+            where: {
+              loanId_periodId: { loanId: loan.id, periodId: period.id },
+            },
+          });
+          if (alreadyRecorded) continue;
+
+          const actualCut = lc.amount < loan.remaining ? lc.amount : loan.remaining;
+          const nextRemaining = loan.remaining - actualCut;
+          await tx.loanPayment.create({
+            data: {
+              loanId: loan.id,
+              periodId: period.id,
+              amount: actualCut,
+            },
+          });
+          await tx.loan.update({
+            where: { id: loan.id },
+            data: {
+              remaining: nextRemaining,
+              status: nextRemaining <= 0n ? "lunas" : "aktif",
+            },
+          });
+        }
+
+        // 3. Fase 8: Bentuk Jadwal Kewajiban Setor Pajak PPh 21 (Tgl 10 bulan depan) & BPJS (Tgl 15 bulan depan)
+        const nextMonthYear = period.month === 12 ? period.year + 1 : period.year;
+        const nextMonth = period.month === 12 ? 1 : period.month + 1;
+        const pphDueDate = new Date(Date.UTC(nextMonthYear, nextMonth - 1, 10));
+        const bpjsDueDate = new Date(Date.UTC(nextMonthYear, nextMonth - 1, 15));
+
+        if (totalPph21 > 0n) {
+          await tx.statutoryRemittance.upsert({
+            where: {
+              payrollPeriodId_remittanceType: {
+                payrollPeriodId: period.id,
+                remittanceType: "PPH21",
+              },
+            },
+            update: { amount: totalPph21, dueDate: pphDueDate },
+            create: {
+              payrollPeriodId: period.id,
+              remittanceType: "PPH21",
+              dueDate: pphDueDate,
+              amount: totalPph21,
+              status: "unpaid",
+            },
+          });
+        }
+
+        const totalBpjsCombined = totalBpjsEmp + totalBpjsComp;
+        if (totalBpjsCombined > 0n) {
+          await tx.statutoryRemittance.upsert({
+            where: {
+              payrollPeriodId_remittanceType: {
+                payrollPeriodId: period.id,
+                remittanceType: "BPJS_GABUNGAN",
+              },
+            },
+            update: { amount: totalBpjsCombined, dueDate: bpjsDueDate },
+            create: {
+              payrollPeriodId: period.id,
+              remittanceType: "BPJS_GABUNGAN",
+              dueDate: bpjsDueDate,
+              amount: totalBpjsCombined,
+              status: "unpaid",
+            },
+          });
+        }
+
+        // 4. Fase 10: Jurnal Akuntansi Double-Entry Otomatis saat Payroll Dikunci
+        //    Beban Gaji Neto = Gross - Reimb - OtherDeduction (Alpha/Unpaid)
+        const netWageExpense =
+          totalGross > totalReimb + totalOtherDeduction
+            ? totalGross - totalReimb - totalOtherDeduction
+            : 0n;
+        const wageAccountCode = period.periodType === "thr" ? "5103" : "5101";
+        const totalDebit = netWageExpense + totalReimb + totalBpjsComp;
+        const totalCreditKnown =
+          totalThp + totalPph21 + totalBpjsCombined + totalLoanCut;
+
+        // Pastikan keseimbangan sempurna bahkan jika ada slip yang di-cap ke Rp 0
+        const balancingDiff = totalDebit - totalCreditKnown;
+        const adjustedThpCredit =
+          balancingDiff > 0n ? totalThp + balancingDiff : totalThp;
+        const adjustedWageDebit =
+          balancingDiff < 0n ? netWageExpense - balancingDiff : netWageExpense;
+
+        await postJournalEntry(tx, {
+          entryDate: period.payDate,
+          description: `Beban Payroll ${period.periodType.toUpperCase()} ${period.month}/${period.year} — ${period.client.name}`,
+          sourceType: "payroll_lock",
+          sourceId: period.id.toString(),
+          createdBy: session.id,
+          lines: [
+            {
+              accountCode: wageAccountCode,
+              debit: adjustedWageDebit,
+              credit: 0n,
+              memo: "Beban gaji, tunjangan & lembur",
+            },
+            {
+              accountCode: "5104",
+              debit: totalReimb,
+              credit: 0n,
+              memo: "Beban reimbursement karyawan",
+            },
+            {
+              accountCode: "5102",
+              debit: totalBpjsComp,
+              credit: 0n,
+              memo: "Beban BPJS ditanggung perusahaan",
+            },
+            {
+              accountCode: "2102",
+              debit: 0n,
+              credit: adjustedThpCredit,
+              memo: "Utang gaji karyawan (Take Home Pay)",
+            },
+            {
+              accountCode: "2103",
+              debit: 0n,
+              credit: totalPph21,
+              memo: "Utang PPh 21 masa berjalan",
+            },
+            {
+              accountCode: "2104",
+              debit: 0n,
+              credit: totalBpjsCombined,
+              memo: "Utang iuran BPJS (karyawan + perusahaan)",
+            },
+            {
+              accountCode: "1104",
+              debit: 0n,
+              credit: totalLoanCut,
+              memo: "Pelunasan cicilan piutang kasbon karyawan",
+            },
+          ],
+        });
       }
 
       await recordAuditLog(
         {
           userId: session.id,
-          action: action === "lock" ? "LOCK" : action === "reject" ? "REJECT" : "APPROVE",
+          action:
+            action === "lock" ? "LOCK" : action === "reject" ? "REJECT" : "APPROVE",
           entity: "payroll_periods",
           entityId: period.id,
           after: { action, runId: latestRun.id.toString(), note: note || null },
@@ -227,7 +460,6 @@ export async function POST(
         },
         tx
       );
-      return;
     });
 
     // Kirim notifikasi Slip Gaji terbit via Brevo saat periode dikunci (best-effort)
@@ -254,35 +486,44 @@ export async function POST(
         "November",
         "Desember",
       ];
-      const periodLabel = `${monthNames[period.month]} ${period.year}`;
+      const periodLabel = `${monthNames[period.month]} ${period.year}${
+        period.periodType === "thr" ? " (THR)" : ""
+      }`;
 
       await Promise.allSettled(
         slipsWithEmail
           .filter((s) => Boolean(s.employee.email))
-          .map((s) =>
-            sendBrevoEmail({
+          .map(async (s) => {
+            const res = await sendBrevoEmail({
               toEmail: s.employee.email!,
               toName: s.employee.fullName,
-              subject: `Slip Gaji ${periodLabel} Tersedia — HRIS & Payroll`,
+              subject: `Slip Gaji ${periodLabel} Telah Terbit`,
               htmlContent: wrapEmailLayout(
-                `Slip Gaji Periode ${periodLabel}`,
+                `Slip Gaji ${periodLabel}`,
                 `
                   <p>Halo <strong>${s.employee.fullName}</strong>,</p>
-                  <p>Slip gaji Anda untuk periode <strong>${periodLabel}</strong> sudah diterbitkan dengan Take Home Pay sebesar <strong>${formatRupiah(s.takeHomePay)}</strong>.</p>
-                  <p style="margin: 22px 0;">
-                    <a href="${portalUrl}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600;font-size:13px;">Lihat &amp; Unduh Slip Gaji</a>
+                  <p>Slip gaji Anda untuk periode <strong>${periodLabel}</strong> telah selesai diproses dan dikunci oleh bagian Finance.</p>
+                  <p><strong>Take Home Pay:</strong> ${formatRupiah(s.takeHomePay)}</p>
+                  <p style="margin:20px 0;">
+                    <a href="${portalUrl}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;">Lihat &amp; Unduh Slip Gaji PDF</a>
                   </p>
                 `
               ),
-            })
-          )
+            });
+            if (res.sent) {
+              await prisma.payrollSlip.update({
+                where: { id: s.id },
+                data: { slipSentAt: new Date() },
+              });
+            }
+          })
       );
     }
 
     return NextResponse.json({ ok: true });
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : "Gagal memproses persetujuan payroll.";
+      err instanceof Error ? err.message : "Gagal memproses alur persetujuan payroll.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

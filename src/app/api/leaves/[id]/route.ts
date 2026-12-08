@@ -48,7 +48,9 @@ export async function PATCH(
 
     const before = await prisma.leaveRequest.findUnique({
       where: { id: leaveId },
-      include: { employee: { select: { fullName: true, email: true } } },
+      include: {
+        employee: { select: { id: true, fullName: true, email: true, managerId: true } },
+      },
     });
     if (!before) {
       return NextResponse.json(
@@ -63,12 +65,61 @@ export async function PATCH(
       );
     }
 
+    // Fase 7.2: Pemisahan Tugas — dilarang menyetujui pengajuan milik sendiri
+    if (session.employeeId && session.employeeId === before.employeeId) {
+      return NextResponse.json(
+        {
+          error:
+            "Pemisahan Tugas (SoD): Anda tidak dapat menyetujui atau menolak pengajuan cuti milik Anda sendiri.",
+        },
+        { status: 403 }
+      );
+    }
+
+    // Fase 7.2: Manajer (yang bukan HR/Admin) hanya boleh menyetujui bawahan di timnya
+    const isHrOrAdmin = hasAnyRole(session, ["admin", "hr"]);
+    if (
+      !isHrOrAdmin &&
+      before.employee.managerId !== null &&
+      before.employee.managerId !== session.employeeId
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Anda hanya dapat memproses pengajuan cuti anggota tim yang berada di bawah supervisi Anda.",
+        },
+        { status: 403 }
+      );
+    }
+
     const ipAddress =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       null;
 
     const updated = await prisma.$transaction(async (tx) => {
+      if (
+        parsed.data.decision === "approved" &&
+        before.leaveType === "cuti_tahunan"
+      ) {
+        const year = before.startDate.getUTCFullYear();
+        const bal = await tx.leaveBalance.upsert({
+          where: { employeeId_year: { employeeId: before.employeeId, year } },
+          update: {},
+          create: { employeeId: before.employeeId, year, quotaDays: 12, usedDays: 0 },
+        });
+        const rem = bal.quotaDays + bal.carriedOverDays - bal.usedDays;
+        if (before.totalDays > rem) {
+          throw new Error(
+            `Sisa saldo cuti tahunan karyawan tidak mencukupi (tersisa ${rem} hari).`
+          );
+        }
+        await tx.leaveBalance.update({
+          where: { id: bal.id },
+          data: { usedDays: { increment: before.totalDays } },
+        });
+      }
+
       const leave = await tx.leaveRequest.update({
         where: { id: leaveId },
         data: {
@@ -78,6 +129,37 @@ export async function PATCH(
           decisionNote: parsed.data.decisionNote || null,
         },
       });
+
+      // Fase 5.2: Otomatis isi AttendanceRecord untuk setiap tanggal dalam rentang cuti yang disetujui
+      if (parsed.data.decision === "approved") {
+        const attStatus =
+          before.leaveType === "sakit"
+            ? "sakit"
+            : before.leaveType === "izin" || before.leaveType === "cuti_tanpa_gaji"
+            ? "izin"
+            : "cuti";
+
+        const cursor = new Date(before.startDate.getTime());
+        const endMs = before.endDate.getTime();
+        while (cursor.getTime() <= endMs) {
+          const workDate = new Date(cursor.getTime());
+          await tx.attendanceRecord.upsert({
+            where: {
+              employeeId_workDate: {
+                employeeId: before.employeeId,
+                workDate,
+              },
+            },
+            update: { status: attStatus },
+            create: {
+              employeeId: before.employeeId,
+              workDate,
+              status: attStatus,
+            },
+          });
+          cursor.setUTCDate(cursor.getUTCDate() + 1);
+        }
+      }
 
       await recordAuditLog(
         {
@@ -113,14 +195,17 @@ export async function PATCH(
       });
     }
 
-    return NextResponse.json({ data: { id: updated.id.toString(), status: updated.status } });
+    return NextResponse.json({
+      data: { id: updated.id.toString(), status: updated.status },
+    });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Gagal memproses persetujuan cuti.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 }
 
+// Fase 6.2: Soft-cancel (dilarang hard delete)
 export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -164,19 +249,26 @@ export async function DELETE(
     }
 
     const ipAddress =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       null;
 
     await prisma.$transaction(async (tx) => {
-      await tx.leaveRequest.delete({ where: { id: leaveId } });
+      const updated = await tx.leaveRequest.update({
+        where: { id: leaveId },
+        data: {
+          status: "cancelled",
+          decisionNote: "Dibatalkan oleh pengguna",
+        },
+      });
       await recordAuditLog(
         {
           userId: session.id,
-          action: "DELETE",
+          action: "CANCEL",
           entity: "leave_requests",
           entityId: leaveId,
           before: existing,
+          after: updated,
           ipAddress,
         },
         tx
