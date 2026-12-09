@@ -311,47 +311,87 @@ export function AppSidebar({
       }`}
     >
       <div
-        className={`flex items-center border-b border-zinc-200 py-4 ${
-          collapsed ? "flex-col gap-2 px-2" : "justify-between gap-2 px-4"
+        className={`flex h-14 shrink-0 items-center border-b border-zinc-200 ${
+          collapsed ? "justify-center px-2" : "justify-between gap-2 px-4"
         }`}
       >
-        <div
-          className={`flex min-w-0 items-center ${collapsed ? "justify-center" : "gap-3"}`}
-        >
-          {companyLogo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={companyLogo}
-              alt={companyName}
-              className="h-9 w-9 shrink-0 rounded-lg border border-zinc-200 bg-white object-contain p-0.5"
-            />
-          ) : (
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-900 text-xs font-bold text-white">
-              HP
+        {onToggleCollapse ? (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? "Buka sidebar" : "Tutup sidebar"}
+            title={collapsed ? "Buka sidebar" : "Tutup sidebar"}
+            className={`group relative flex min-w-0 items-center rounded-lg transition focus:outline-none ${
+              collapsed
+                ? "justify-center p-1 hover:bg-zinc-100"
+                : "gap-3 text-left"
+            }`}
+          >
+            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center">
+              {companyLogo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={companyLogo}
+                  alt={companyName}
+                  className={`h-9 w-9 rounded-lg border border-zinc-200 bg-white object-contain p-0.5 transition ${
+                    collapsed ? "group-hover:opacity-20" : ""
+                  }`}
+                />
+              ) : (
+                <div
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-900 text-xs font-bold text-white transition ${
+                    collapsed ? "group-hover:opacity-20" : ""
+                  }`}
+                >
+                  HP
+                </div>
+              )}
+              {collapsed && (
+                <ChevronRight className="pointer-events-none absolute h-4 w-4 text-zinc-900 opacity-0 transition group-hover:opacity-100" />
+              )}
             </div>
-          )}
-          {!collapsed && (
+            {!collapsed && (
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold text-zinc-900">
+                  HRIS Payroll
+                </div>
+                <div className="truncate text-xs text-zinc-500">
+                  {companyName}
+                </div>
+              </div>
+            )}
+          </button>
+        ) : (
+          <div className="flex min-w-0 items-center gap-3">
+            {companyLogo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={companyLogo}
+                alt={companyName}
+                className="h-9 w-9 shrink-0 rounded-lg border border-zinc-200 bg-white object-contain p-0.5"
+              />
+            ) : (
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-900 text-xs font-bold text-white">
+                HP
+              </div>
+            )}
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-zinc-900">
                 HRIS Payroll
               </div>
               <div className="truncate text-xs text-zinc-500">{companyName}</div>
             </div>
-          )}
-        </div>
-        {onToggleCollapse && (
+          </div>
+        )}
+        {onToggleCollapse && !collapsed && (
           <button
             type="button"
             onClick={onToggleCollapse}
-            aria-label={collapsed ? "Buka sidebar" : "Tutup sidebar"}
-            title={collapsed ? "Buka sidebar" : "Tutup sidebar"}
+            aria-label="Tutup sidebar"
+            title="Tutup sidebar"
             className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 lg:inline-flex"
           >
-            {collapsed ? (
-              <ChevronRight className="h-4 w-4" />
-            ) : (
-              <ChevronLeft className="h-4 w-4" />
-            )}
+            <ChevronLeft className="h-4 w-4" />
           </button>
         )}
         {onClose && (
