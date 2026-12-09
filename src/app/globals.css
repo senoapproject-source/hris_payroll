@@ -360,27 +360,62 @@ td,
   overflow: hidden;
 }
 
-/* Tabel Tema Web: tanpa garis vertikal, header normal-case 13px, sudut 16px */
+/* Tabel Tema Web (SaaS profesional): tanpa gaya spreadsheet (tanpa kolom #, tanpa garis vertikal, tanpa footer abu-abu) */
 :root[data-theme="web"] .ss-table-shell {
   border-radius: var(--card-radius);
-  border-color: var(--border-default);
-}
-
-:root[data-theme="web"] .ss-table-shell thead,
-:root[data-theme="web"] .ss-table-shell thead th {
+  border: 1px solid var(--border-default);
   background-color: var(--surface-raised);
-  text-transform: none;
-  font-size: 0.8125rem;
-  letter-spacing: normal;
-  border-right: none;
-  padding-top: 0.75rem;
-  padding-bottom: 0.75rem;
 }
 
-:root[data-theme="web"] .ss-table-shell tbody td {
-  border-right: none;
-  padding-top: 0.75rem;
-  padding-bottom: 0.75rem;
+/* Jika SpreadsheetTable berada di dalam kartu berbingkai, hilangkan double-border */
+:root[data-theme="web"] .rounded-xl .ss-table-shell,
+:root[data-theme="web"] .rounded-2xl .ss-table-shell {
+  border: none;
+  border-radius: 0;
+}
+
+:root[data-theme="web"] .ss-table-scroll {
+  max-height: none;
+}
+
+:root[data-theme="web"] main table thead,
+:root[data-theme="web"] main table thead th {
+  background-color: var(--surface-raised) !important;
+  color: var(--text-secondary) !important;
+  text-transform: none !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+  letter-spacing: normal !important;
+  border-right: none !important;
+  border-bottom: 1px solid var(--border-default) !important;
+  padding: 0.875rem 1.25rem !important;
+}
+
+:root[data-theme="web"] main table tbody tr {
+  background-color: var(--surface-raised) !important;
+  transition: background-color var(--theme-transition) ease;
+}
+
+:root[data-theme="web"] main table tbody tr:hover {
+  background-color: var(--surface-hover) !important;
+}
+
+:root[data-theme="web"] main table tbody td {
+  border-right: none !important;
+  border-bottom: 1px solid var(--border-default) !important;
+  padding: 0.875rem 1.25rem !important;
+  font-size: var(--text-body);
+}
+
+:root[data-theme="web"] main table tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+:root[data-theme="web"] .ss-table-footer {
+  background-color: var(--surface-raised);
+  border-top: 1px solid var(--border-default);
+  padding: 0.75rem 1.25rem;
+  font-size: 0.75rem;
 }
 
 /* Status pill pada Tema Web vs kotak tipis pada Tema Software */

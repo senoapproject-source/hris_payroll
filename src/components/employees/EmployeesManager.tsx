@@ -663,7 +663,7 @@ export function EmployeesManager({
           </div>
         ) : (
           <>
-            <div className="max-h-[72vh] overflow-auto">
+            <div className="ss-table-scroll max-h-[72vh] overflow-auto">
               <table className="w-full border-collapse text-left text-body">
                 <thead className={SS_THEAD}>
                   <tr>
@@ -902,7 +902,7 @@ export function EmployeesManager({
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between border-t border-[var(--border-default)] bg-[var(--surface-sunken)] px-3 py-1.5 text-[length:0.6875rem] text-[color:var(--text-secondary)]">
+            <div className="ss-table-footer flex items-center justify-between border-t border-[var(--border-default)] bg-[var(--surface-sunken)] px-3 py-1.5 text-[length:0.6875rem] text-[color:var(--text-secondary)]">
               <span>
                 Menampilkan{" "}
                 <strong className="font-medium text-[color:var(--text-primary)]">
