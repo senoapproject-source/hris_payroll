@@ -73,6 +73,9 @@ export async function GET(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!hasAnyRole(session, ["admin", "owner", "hr", "finance", "marketing"])) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim();

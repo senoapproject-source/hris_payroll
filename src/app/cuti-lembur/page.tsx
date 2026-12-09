@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { requireSession, hasAnyRole } from "@/lib/auth";
+import { isManagerOnlyScope } from "@/lib/rbac";
 import { prisma } from "@/lib/db";
 import {
   LeavesOvertimeManager,
@@ -12,12 +13,18 @@ export const dynamic = "force-dynamic";
 
 export default async function CutiLemburPage() {
   const session = await requireSession();
-  if (!hasAnyRole(session, ["admin", "owner", "hr", "manajer", "finance"])) {
+  if (!hasAnyRole(session, ["admin", "owner", "hr", "manajer"])) {
     redirect("/portal");
   }
 
+  const managerScoped = isManagerOnlyScope(session.roles);
+  const subordinateFilter = managerScoped
+    ? { managerId: session.employeeId ?? -1n }
+    : {};
+
   const [leavesRaw, overtimesRaw, employeesRaw] = await Promise.all([
     prisma.leaveRequest.findMany({
+      where: managerScoped ? { employee: subordinateFilter } : undefined,
       orderBy: [{ status: "desc" }, { createdAt: "desc" }],
       take: 200,
       include: {
@@ -37,6 +44,7 @@ export default async function CutiLemburPage() {
       },
     }),
     prisma.overtimeRecord.findMany({
+      where: managerScoped ? { employee: subordinateFilter } : undefined,
       orderBy: [{ status: "desc" }, { workDate: "desc" }],
       take: 200,
       include: {
@@ -56,7 +64,7 @@ export default async function CutiLemburPage() {
       },
     }),
     prisma.employee.findMany({
-      where: { deletedAt: null, status: "aktif" },
+      where: { deletedAt: null, status: "aktif", ...subordinateFilter },
       orderBy: { fullName: "asc" },
       select: { id: true, nik: true, fullName: true },
     }),

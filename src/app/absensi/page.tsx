@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { hasAnyRole, requireSession } from "@/lib/auth";
+import { isManagerOnlyScope } from "@/lib/rbac";
 import { getTodayWibString } from "@/lib/wib";
 import { AppShell } from "@/components/AppShell";
 import {
@@ -16,11 +17,12 @@ export default async function AttendancePage({
   searchParams: Promise<{ date?: string }>;
 }) {
   const session = await requireSession();
-  if (!hasAnyRole(session, ["admin", "owner", "hr", "finance", "manajer"])) {
+  if (!hasAnyRole(session, ["admin", "owner", "hr", "manajer"])) {
     redirect("/portal");
   }
 
   const canEdit = hasAnyRole(session, ["admin", "hr"]);
+  const managerScoped = isManagerOnlyScope(session.roles);
   const { date } = await searchParams;
   const selectedDate =
     date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : getTodayWibString();
@@ -28,7 +30,11 @@ export default async function AttendancePage({
 
   const [employees, records] = await Promise.all([
     prisma.employee.findMany({
-      where: { deletedAt: null, status: "aktif" },
+      where: {
+        deletedAt: null,
+        status: "aktif",
+        ...(managerScoped ? { managerId: session.employeeId ?? -1n } : {}),
+      },
       orderBy: { fullName: "asc" },
       include: {
         placements: {

@@ -21,7 +21,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 export default async function LaporanPage() {
   const session = await requireSession();
-  if (!hasAnyRole(session, ["admin", "owner", "hr", "finance", "manajer"])) {
+  if (!hasAnyRole(session, ["admin", "owner", "finance"])) {
     redirect("/portal");
   }
 

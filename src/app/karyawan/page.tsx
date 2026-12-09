@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { hasAnyRole, requireSession } from "@/lib/auth";
+import { canSeeSalaryAmounts, isManagerOnlyScope } from "@/lib/rbac";
 import { getCompanyProfile } from "@/lib/company";
 import { ensureInternalHoPlacement, isHoRole } from "@/lib/ho-placement";
 import { AppShell } from "@/components/AppShell";
@@ -13,10 +14,15 @@ export const dynamic = "force-dynamic";
 export default async function EmployeesPage() {
   const session = await requireSession(["admin", "owner", "hr", "finance", "manajer"]);
   const canEdit = hasAnyRole(session, ["admin", "hr"]);
+  const managerScoped = isManagerOnlyScope(session.roles);
+  const showSalary = canSeeSalaryAmounts(session.roles);
 
   const [employees, clients, companyProfile] = await Promise.all([
     prisma.employee.findMany({
-      where: { deletedAt: null },
+      where: {
+        deletedAt: null,
+        ...(managerScoped ? { managerId: session.employeeId ?? -1n } : {}),
+      },
       orderBy: { fullName: "asc" },
       include: {
         placements: {
@@ -89,13 +95,20 @@ export default async function EmployeesPage() {
       ptkpStatus: e.ptkpStatus,
       hasBpjsKes: Boolean(e.bpjsKesNo),
       hasBpjsTk: Boolean(e.bpjsTkNo),
-      baseSalary: e.baseSalary !== null ? e.baseSalary.toString() : null,
+      baseSalary:
+        showSalary && e.baseSalary !== null ? e.baseSalary.toString() : null,
       allowancePosition:
-        e.allowancePosition !== null ? e.allowancePosition.toString() : null,
+        showSalary && e.allowancePosition !== null
+          ? e.allowancePosition.toString()
+          : null,
       allowanceTransport:
-        e.allowanceTransport !== null ? e.allowanceTransport.toString() : null,
+        showSalary && e.allowanceTransport !== null
+          ? e.allowanceTransport.toString()
+          : null,
       allowanceMeal:
-        e.allowanceMeal !== null ? e.allowanceMeal.toString() : null,
+        showSalary && e.allowanceMeal !== null
+          ? e.allowanceMeal.toString()
+          : null,
       hireDate: e.hireDate.toISOString(),
       status: e.status,
       payrollCheckStatus: e.payrollCheckStatus,

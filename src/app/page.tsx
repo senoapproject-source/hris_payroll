@@ -11,7 +11,12 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { hasAnyRole, isEmployeeOnly, requireSession } from "@/lib/auth";
+import { isEmployeeOnly, requireSession } from "@/lib/auth";
+import {
+  canSeeDashboardFinance,
+  canSeeDashboardPayroll,
+  isManagerOnlyScope,
+} from "@/lib/rbac";
 import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
 import { formatRupiah } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
@@ -27,8 +32,10 @@ export default async function DashboardPage() {
   const today = new Date();
   const in30Days = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
 
-  const canSeeFinance = hasAnyRole(session, ["admin", "owner", "finance", "manajer"]);
-  const canSeePayroll = hasAnyRole(session, ["admin", "owner", "hr", "finance", "manajer"]);
+  const canSeeFinance = canSeeDashboardFinance(session.roles);
+  const canSeePayroll = canSeeDashboardPayroll(session.roles);
+  const managerScoped = isManagerOnlyScope(session.roles);
+  const subWhere = managerScoped ? { managerId: session.employeeId ?? -1n } : {};
 
   const [
     activeEmployees,
@@ -41,7 +48,7 @@ export default async function DashboardPage() {
     openPayrollPeriods,
     unpaidInvoices,
   ] = await Promise.all([
-    prisma.employee.count({ where: { status: "aktif", deletedAt: null } }),
+    prisma.employee.count({ where: { status: "aktif", deletedAt: null, ...subWhere } }),
     prisma.client.count({
       where: {
         status: "aktif",
@@ -62,8 +69,18 @@ export default async function DashboardPage() {
         OR: [{ bpjsKesNo: null }, { bpjsTkNo: null }],
       },
     }),
-    prisma.leaveRequest.count({ where: { status: "pending" } }),
-    prisma.overtimeRecord.count({ where: { status: "pending" } }),
+    prisma.leaveRequest.count({
+      where: {
+        status: "pending",
+        ...(managerScoped ? { employee: subWhere } : {}),
+      },
+    }),
+    prisma.overtimeRecord.count({
+      where: {
+        status: "pending",
+        ...(managerScoped ? { employee: subWhere } : {}),
+      },
+    }),
     canSeePayroll
       ? prisma.payrollPeriod.count({
           where: { status: { in: ["draft", "calculated", "hr_reviewed", "finance_approved"] } },

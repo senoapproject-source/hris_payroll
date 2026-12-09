@@ -16,7 +16,7 @@ export default async function PajakBpjsPage({
   searchParams: Promise<{ year?: string }>;
 }) {
   const session = await requireSession();
-  if (!hasAnyRole(session, ["admin", "owner", "finance", "hr", "manajer"])) {
+  if (!hasAnyRole(session, ["admin", "owner", "finance", "hr"])) {
     redirect("/");
   }
 

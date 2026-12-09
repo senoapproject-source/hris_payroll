@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AkuntansiPage() {
   const session = await requireSession();
-  if (!hasAnyRole(session, ["admin", "owner", "finance", "manajer"])) {
+  if (!hasAnyRole(session, ["admin", "owner", "finance"])) {
     redirect("/");
   }
 

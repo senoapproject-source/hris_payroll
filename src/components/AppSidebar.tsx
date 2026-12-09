@@ -24,6 +24,7 @@ import {
   BookOpen,
   X,
 } from "lucide-react";
+import { MODULE_ROLES } from "@/lib/rbac";
 
 interface SidebarProps {
   companyName: string;
@@ -43,7 +44,7 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
   badgeTone?: "default" | "amber" | "red";
-  roles?: string[];
+  roles?: readonly string[];
 }
 
 const PORTAL_NAV: NavItem[] = [
@@ -55,43 +56,43 @@ const MAIN_NAV: NavItem[] = [
     label: "Ringkasan",
     href: "/",
     icon: LayoutDashboard,
-    roles: ["admin", "owner", "hr", "finance", "marketing", "manajer"],
+    roles: MODULE_ROLES.dashboard,
   },
   {
     label: "Karyawan",
     href: "/karyawan",
     icon: Users,
-    roles: ["admin", "owner", "hr", "finance", "manajer"],
+    roles: MODULE_ROLES.karyawan,
   },
   {
     label: "Client",
     href: "/clients",
     icon: Building2,
-    roles: ["admin", "owner", "hr", "finance", "marketing", "manajer"],
+    roles: MODULE_ROLES.clients,
   },
   {
     label: "Penempatan",
     href: "/penempatan",
     icon: MapPin,
-    roles: ["admin", "owner", "hr", "finance", "manajer"],
+    roles: MODULE_ROLES.penempatan,
   },
   {
     label: "Kontrak",
     href: "/kontrak",
     icon: FileText,
-    roles: ["admin", "owner", "hr", "finance", "marketing", "manajer"],
+    roles: MODULE_ROLES.kontrak,
   },
   {
     label: "Absensi",
     href: "/absensi",
     icon: Clock,
-    roles: ["admin", "owner", "hr", "finance", "manajer"],
+    roles: MODULE_ROLES.absensi,
   },
   {
     label: "Cuti & Lembur",
     href: "/cuti-lembur",
     icon: CalendarClock,
-    roles: ["admin", "owner", "hr", "finance", "manajer"],
+    roles: MODULE_ROLES.cutiLembur,
   },
 ];
 
@@ -100,49 +101,49 @@ const FINANCE_NAV: NavItem[] = [
     label: "Verifikasi Payroll",
     href: "/karyawan/verifikasi-payroll",
     icon: ClipboardCheck,
-    roles: ["admin", "owner", "finance", "hr"],
+    roles: MODULE_ROLES.verifikasiPayroll,
   },
   {
     label: "Payroll",
     href: "/payroll",
     icon: Wallet,
-    roles: ["admin", "owner", "hr", "finance", "manajer"],
+    roles: MODULE_ROLES.payroll,
   },
   {
     label: "Kasbon",
     href: "/kasbon",
     icon: WalletCards,
-    roles: ["admin", "owner", "finance", "hr", "manajer"],
+    roles: MODULE_ROLES.kasbon,
   },
   {
     label: "Reimbursement",
     href: "/reimbursement",
     icon: ReceiptText,
-    roles: ["admin", "owner", "finance", "hr", "manajer"],
+    roles: MODULE_ROLES.reimbursement,
   },
   {
     label: "Billing",
     href: "/billing",
     icon: Receipt,
-    roles: ["admin", "owner", "finance", "manajer"],
+    roles: MODULE_ROLES.billing,
   },
   {
     label: "Kas dan bank",
     href: "/kas-bank",
     icon: Landmark,
-    roles: ["admin", "owner", "finance", "manajer"],
+    roles: MODULE_ROLES.kasBank,
   },
   {
     label: "Pajak & BPJS",
     href: "/pajak-bpjs",
     icon: ShieldCheck,
-    roles: ["admin", "owner", "finance", "hr", "manajer"],
+    roles: MODULE_ROLES.pajakBpjs,
   },
   {
     label: "Akuntansi (GL)",
     href: "/akuntansi",
     icon: BookOpen,
-    roles: ["admin", "owner", "finance", "manajer"],
+    roles: MODULE_ROLES.akuntansi,
   },
 ];
 
@@ -151,13 +152,13 @@ const OTHER_NAV: NavItem[] = [
     label: "Laporan",
     href: "/laporan",
     icon: BarChart3,
-    roles: ["admin", "owner", "hr", "finance", "manajer"],
+    roles: MODULE_ROLES.laporan,
   },
   {
     label: "Pengaturan",
     href: "/pengaturan",
     icon: Settings,
-    roles: ["admin", "owner", "hr", "finance"],
+    roles: MODULE_ROLES.pengaturan,
   },
 ];
 

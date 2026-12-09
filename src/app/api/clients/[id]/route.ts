@@ -52,6 +52,9 @@ export async function GET(
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!hasAnyRole(session, ["admin", "owner", "hr", "finance", "marketing"])) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const { id: rawId } = await context.params;
   const id = parseId(rawId);

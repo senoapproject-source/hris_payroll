@@ -35,6 +35,7 @@ import {
   PayrollRulesPanel,
   type RuleVersionItem,
 } from "@/components/settings/PayrollRulesPanel";
+import { canAccessSettingsTab } from "@/lib/rbac";
 
 export interface UserItem {
   id: string;
@@ -72,6 +73,7 @@ interface SettingsManagerProps {
   initialCompanyProfile: CompanyProfile;
   initialNumberingConfigs: Record<NumberingKey, NumberingConfig>;
   isAdmin: boolean;
+  userRoles?: string[];
 }
 
 type SettingsTab = "company" | "numbering" | "rules" | "users" | "audit";
@@ -140,9 +142,19 @@ export function SettingsManager({
   initialCompanyProfile,
   initialNumberingConfigs,
   isAdmin,
+  userRoles = [],
 }: SettingsManagerProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<SettingsTab>("company");
+  const effectiveRoles =
+    userRoles.length > 0 ? userRoles : isAdmin ? ["admin"] : [];
+  const defaultTab: SettingsTab = canAccessSettingsTab(effectiveRoles, "company")
+    ? "company"
+    : canAccessSettingsTab(effectiveRoles, "rules")
+      ? "rules"
+      : canAccessSettingsTab(effectiveRoles, "numbering")
+        ? "numbering"
+        : "company";
+  const [activeTab, setActiveTab] = useState<SettingsTab>(defaultTab);
 
   const [savedCompany, setSavedCompany] = useState<CompanyProfile>(
     initialCompanyProfile
@@ -443,7 +455,7 @@ export function SettingsManager({
     }
   }
 
-  const subMenus: {
+  const allSubMenus: {
     key: SettingsTab;
     label: string;
     desc: string;
@@ -467,23 +479,22 @@ export function SettingsManager({
       desc: `${ruleVersions.length} versi aturan aktif`,
       icon: Scale,
     },
-    ...(isAdmin
-      ? [
-          {
-            key: "users" as const,
-            label: "Pengguna & Hak Akses",
-            desc: `${users.length} akun terdaftar`,
-            icon: Shield,
-          },
-          {
-            key: "audit" as const,
-            label: "Audit Log",
-            desc: "Riwayat aktivitas sistem",
-            icon: History,
-          },
-        ]
-      : []),
+    {
+      key: "users",
+      label: "Pengguna & Hak Akses",
+      desc: `${users.length} akun terdaftar`,
+      icon: Shield,
+    },
+    {
+      key: "audit",
+      label: "Audit Log",
+      desc: "Riwayat aktivitas sistem",
+      icon: History,
+    },
   ];
+  const subMenus = allSubMenus.filter((item) =>
+    canAccessSettingsTab(effectiveRoles, item.key)
+  );
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -1043,7 +1054,7 @@ export function SettingsManager({
             <PayrollRulesPanel rules={ruleVersions} isAdmin={isAdmin} />
           )}
 
-          {isAdmin && activeTab === "users" && (
+          {canAccessSettingsTab(effectiveRoles, "users") && activeTab === "users" && (
             <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
               <div className="flex items-center justify-between border-b border-zinc-200 px-6 py-4">
                 <div className="flex items-center gap-2">
@@ -1253,7 +1264,7 @@ export function SettingsManager({
             </div>
           )}
 
-          {isAdmin && activeTab === "audit" && (
+          {canAccessSettingsTab(effectiveRoles, "audit") && activeTab === "audit" && (
             <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
               <div className="flex items-center gap-2 border-b border-zinc-200 px-6 py-4">
                 <History className="h-4 w-4 text-zinc-500" />

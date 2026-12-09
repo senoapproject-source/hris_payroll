@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FileText } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { hasAnyRole, requireSession } from "@/lib/auth";
+import { MODULE_ROLES } from "@/lib/rbac";
 import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
 import { daysUntil, formatDateID, formatManagementFee, formatRupiah } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
@@ -11,7 +12,7 @@ import { VendorAgreementsSection } from "@/components/contracts/VendorAgreements
 export const dynamic = "force-dynamic";
 
 export default async function ContractsMonitorPage() {
-  const session = await requireSession();
+  const session = await requireSession([...MODULE_ROLES.kontrak]);
   const canEdit = hasAnyRole(session, ["admin", "hr", "marketing", "finance"]);
   const canDeleteVendor = hasAnyRole(session, ["admin", "finance"]);
 

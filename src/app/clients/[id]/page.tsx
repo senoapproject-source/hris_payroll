@@ -18,7 +18,7 @@ export default async function ClientDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await requireSession(["admin", "owner", "hr", "finance", "marketing", "manajer"]);
+  const session = await requireSession(["admin", "owner", "hr", "finance", "marketing"]);
   const canEdit = hasAnyRole(session, ["admin", "hr", "marketing"]);
 
   const { id: rawId } = await params;

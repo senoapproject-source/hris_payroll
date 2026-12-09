@@ -26,6 +26,7 @@ import {
   isValidOfficePhone,
 } from "@/lib/input-format";
 import { INITIAL_COMPENSATION_REASON } from "@/lib/payroll-verification";
+import { isManagerOnlyScope } from "@/lib/rbac";
 
 const PTKP_OPTIONS = [
   "TK0",
@@ -167,15 +168,20 @@ export async function GET(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!hasAnyRole(session, ["admin", "owner", "hr", "finance", "manajer"])) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim();
   const status = searchParams.get("status")?.trim();
   const payrollCheckStatus = searchParams.get("payrollCheckStatus")?.trim();
+  const managerScoped = isManagerOnlyScope(session.roles);
 
   const employees = await prisma.employee.findMany({
     where: {
       deletedAt: null,
+      ...(managerScoped ? { managerId: session.employeeId ?? -1n } : {}),
       ...(status && status !== "all" ? { status } : {}),
       ...(payrollCheckStatus && payrollCheckStatus !== "all"
         ? { payrollCheckStatus }

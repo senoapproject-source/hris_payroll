@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MapPin } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth";
+import { MODULE_ROLES } from "@/lib/rbac";
 import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
 import { formatDateID } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
@@ -9,7 +10,7 @@ import { AppShell } from "@/components/AppShell";
 export const dynamic = "force-dynamic";
 
 export default async function PlacementsPage() {
-  const session = await requireSession();
+  const session = await requireSession([...MODULE_ROLES.penempatan]);
 
   const placements = await prisma.placement.findMany({
     orderBy: [{ status: "asc" }, { startDate: "desc" }],

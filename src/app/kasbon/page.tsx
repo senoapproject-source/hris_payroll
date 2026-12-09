@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function KasbonPage() {
   const session = await requireSession();
-  if (!hasAnyRole(session, ["admin", "owner", "finance", "hr", "manajer"])) {
+  if (!hasAnyRole(session, ["admin", "owner", "finance", "hr"])) {
     redirect("/portal");
   }
 

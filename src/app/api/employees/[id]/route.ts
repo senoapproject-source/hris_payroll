@@ -20,6 +20,7 @@ import {
   hasDirectSalaryEdit,
   resolveNextPayrollCheckState,
 } from "@/lib/payroll-verification";
+import { canSeeSalaryAmounts, isManagerOnlyScope } from "@/lib/rbac";
 
 const updateEmployeeSchema = z.object({
   fullName: z.string().trim().min(2).max(160).optional(),
@@ -116,6 +117,9 @@ export async function GET(
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!hasAnyRole(session, ["admin", "owner", "hr", "finance", "manajer"])) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const { id: rawId } = await context.params;
   const id = parseId(rawId);
@@ -144,8 +148,19 @@ export async function GET(
     return NextResponse.json({ error: "Karyawan tidak ditemukan." }, { status: 404 });
   }
 
+  if (
+    isManagerOnlyScope(session.roles) &&
+    (emp.managerId === null || emp.managerId !== session.employeeId)
+  ) {
+    return NextResponse.json(
+      { error: "Manajer hanya dapat melihat data bawahan langsung." },
+      { status: 403 }
+    );
+  }
+
   const canRevealKtp = hasAnyRole(session, ["admin", "hr"]);
   const canRevealPayroll = hasAnyRole(session, ["admin", "hr", "finance", "owner"]);
+  const showSalary = canSeeSalaryAmounts(session.roles);
   const ktpPlain = decryptSensitive(emp.ktpNumber);
   const npwpPlain = emp.npwp ? decryptSensitive(emp.npwp) : null;
   const bankPlain = emp.bankAccountNo ? decryptSensitive(emp.bankAccountNo) : null;
@@ -174,13 +189,20 @@ export async function GET(
       email: emp.email,
       bankName: emp.bankName,
       ptkpStatus: emp.ptkpStatus,
-      baseSalary: emp.baseSalary !== null ? emp.baseSalary.toString() : null,
+      baseSalary:
+        showSalary && emp.baseSalary !== null ? emp.baseSalary.toString() : null,
       allowancePosition:
-        emp.allowancePosition !== null ? emp.allowancePosition.toString() : null,
+        showSalary && emp.allowancePosition !== null
+          ? emp.allowancePosition.toString()
+          : null,
       allowanceTransport:
-        emp.allowanceTransport !== null ? emp.allowanceTransport.toString() : null,
+        showSalary && emp.allowanceTransport !== null
+          ? emp.allowanceTransport.toString()
+          : null,
       allowanceMeal:
-        emp.allowanceMeal !== null ? emp.allowanceMeal.toString() : null,
+        showSalary && emp.allowanceMeal !== null
+          ? emp.allowanceMeal.toString()
+          : null,
       hireDate: emp.hireDate.toISOString(),
       resignDate: emp.resignDate?.toISOString() || null,
       resignReason: emp.resignReason || null,

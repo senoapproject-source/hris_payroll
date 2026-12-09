@@ -15,6 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage() {
   const session = await requireSession(["admin", "owner", "hr", "finance"]);
   const isAdmin = session.roles.includes("admin");
+  const canViewUsersAudit = isAdmin || session.roles.includes("owner");
 
   const [
     rawUsers,
@@ -24,7 +25,7 @@ export default async function SettingsPage() {
     numberingConfigs,
     companyProfile,
   ] = await Promise.all([
-    isAdmin
+    canViewUsersAudit
       ? prisma.user.findMany({
           orderBy: { name: "asc" },
           include: {
@@ -40,7 +41,7 @@ export default async function SettingsPage() {
           select: { id: true, nik: true, fullName: true, email: true },
         })
       : Promise.resolve([]),
-    isAdmin
+    canViewUsersAudit
       ? prisma.auditLog.findMany({
           orderBy: { occurredAt: "desc" },
           take: 50,
@@ -111,6 +112,7 @@ export default async function SettingsPage() {
         initialCompanyProfile={companyProfile}
         initialNumberingConfigs={numberingConfigs}
         isAdmin={isAdmin}
+        userRoles={session.roles}
       />
     </AppShell>
   );

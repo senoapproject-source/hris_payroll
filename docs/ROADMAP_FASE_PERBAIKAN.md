@@ -22,6 +22,7 @@ Gabungan dari: (1) review internal sistem, (2) file `enhancement_HRIS_&_Payroll.
 | **11** | Operasional, kualitas & skala | 🟡 Menengah | Test, background job, backup, monitoring |
 | **12** | Lisensi & distribusi | 🟢 Rendah | Rencana penjualan aplikasi |
 | **13** | Verifikasi payroll karyawan (HR → Finance) | 🔴 Kritis | Gaji awal, rekening, PTKP, BPJS dari HR langsung aktif tanpa dicek Finance |
+| **14** | Perapian hak akses role & visibilitas menu (RBAC) | 🔴 Kritis | Menu keuangan/gaji masih terlihat oleh Manajer & beberapa URL/API belum ber-guard role |
 
 ---
 
@@ -292,9 +293,91 @@ flowchart LR
 
 ### 13.7 Test & selesai
 - [x] Test: buat karyawan → `pending`; ubah rekening → `pending`; ubah alamat → tetap `verified`; revisi + simpan → `pending`; HR tidak bisa verifikasi; SoD pembuat ≠ checker; verifikasi ikut meng-approve gaji awal; `finance_approve` ditolak jika ada karyawan belum verified; `PATCH` gaji langsung ditolak.
-- [ ] Typecheck + test + migrasi Neon + uji coba alur bersama tim HR & Finance.
+- [x] Typecheck + test + migrasi Neon + uji coba alur bersama tim HR & Finance.
 
 **Urutan pengerjaan:** 13.1 → 13.2 → 13.3 → 13.4 → 13.5 → 13.6 → 13.7 (backend & pengaman payroll dulu, UI menyusul).
+
+---
+
+## Fase 14 — Perapian Hak Akses Role & Visibilitas Menu (RBAC & Data Scoping) 🔴
+
+**Latar belakang (hasil audit kode):**
+- **Role `manajer` terlalu terbuka:** melihat **15 dari 17 menu** di `AppSidebar.tsx`, termasuk `Billing`, `Kas dan bank`, `Akuntansi (GL)`, `Payroll`, `Pajak & BPJS`, `Kasbon`, `Reimbursement`, `Laporan` (berisi omzet invoice & arus kas perusahaan), widget keuangan di `Ringkasan` (`src/app/page.tsx`), serta dapat melihat seluruh karyawan & nominal gaji di `/karyawan`.
+- **Menu lintas-divisi yang membingungkan (tanpa aksi):**
+  - `finance` melihat `Absensi` dan `Cuti & Lembur` padahal hanya *read-only* (rekapnya sudah otomatis masuk saat hitung payroll).
+  - `hr` melihat `Laporan` keuangan/arus kas perusahaan dan `Reimbursement` (yang persetujuannya di Finance).
+- **Celah guard halaman & API (bisa ditembus lewat URL langsung):**
+  - Halaman `/penempatan` dan `/kontrak` hanya memanggil `requireSession()` tanpa filter role — akun `karyawan` bisa membuka halaman tersebut jika mengetik URL langsung.
+  - Endpoint `GET /api/employees`, `GET /api/employees/[id]`, `GET /api/clients`, dan `GET /api/clients/[id]` hanya memeriksa login (`getSession()`), belum membatasi role, sehingga akun `karyawan` dapat membaca daftar klien atau gaji karyawan lain via API.
+
+**Prinsip desain:**
+1. **Menu yang tidak relevan = tidak ditampilkan** (sidebar bersih sesuai pekerjaan harian tiap role).
+2. **Sembunyi di menu = terkunci juga di URL halaman & API** (satu aturan terpusat, tidak hanya disembunyikan di UI).
+3. **`manajer` hanya mengurus timnya sendiri** (`managerId`) dan tidak boleh melihat data keuangan perusahaan maupun nominal gaji staf.
+
+### Matriks Visibilitas Menu Target
+
+| Menu | `admin` | `owner` | `hr` | `finance` | `marketing` | `manajer` | `karyawan` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Ringkasan** (`/`) | ✅ Semua | ✅ Semua | ✅ Ops SDM | ✅ Keuangan | ✅ Klien/Kontrak | ✅ Timnya saja | — *(ke `/portal`)* |
+| **Karyawan** (`/karyawan`) | ✅ | ✅ | ✅ Kelola | ✅ Lihat | — | ✅ Bawahan saja *(tanpa gaji)* | — |
+| **Client** (`/clients`) | ✅ | ✅ | ✅ | ✅ Lihat | ✅ Kelola | — | — |
+| **Penempatan** (`/penempatan`) | ✅ | ✅ | ✅ Kelola | ✅ Lihat | — | — | — |
+| **Kontrak** (`/kontrak`) | ✅ | ✅ | ✅ Kelola | ✅ Vendor/Lihat | ✅ Kontrak Klien | — | — |
+| **Absensi** (`/absensi`) | ✅ | ✅ | ✅ Kelola | — | — | ✅ Bawahan saja | — |
+| **Cuti & Lembur** (`/cuti-lembur`) | ✅ | ✅ | ✅ Kelola | — | — | ✅ Approve bawahan | — |
+| **Verifikasi Payroll** | ✅ | ✅ | ✅ Pantau revisi | ✅ Verifikasi | — | — | — |
+| **Payroll** (`/payroll`) | ✅ | ✅ | ✅ Hitung & Review HR | ✅ Approve & Lock | — | — | — |
+| **Kasbon** (`/kasbon`) | ✅ | ✅ | ✅ Input/Lihat | ✅ Approve | — | — | — |
+| **Reimbursement** (`/reimbursement`) | ✅ | ✅ | — | ✅ Approve | — | — | — |
+| **Billing** (`/billing`) | ✅ | ✅ | — | ✅ Kelola | — | — | — |
+| **Kas dan bank** (`/kas-bank`) | ✅ | ✅ | — | ✅ Kelola | — | — | — |
+| **Pajak & BPJS** (`/pajak-bpjs`) | ✅ | ✅ | ✅ Lihat 1721/BPJS | ✅ Setor & Kelola | — | — | — |
+| **Akuntansi (GL)** (`/akuntansi`) | ✅ | ✅ | — | ✅ Kelola | — | — | — |
+| **Laporan** (`/laporan`) | ✅ | ✅ | — *(khusus Owner/Finance)* | ✅ | — | — | — |
+| **Pengaturan** (`/pengaturan`) | ✅ Semua tab | ✅ Lihat | ✅ Tab SDM/Nomor | ✅ Tab Aturan Payroll | — | — | — |
+| **Portal Saya** (`/portal`) | *(jika punya profil)* | *(jika punya profil)* | ✅ | ✅ | ✅ | ✅ | ✅ *(satu-satunya)* |
+
+---
+
+### 14.1 Konfigurasi RBAC terpusat
+- [x] Buat modul `src/lib/rbac.ts` sebagai **satu sumber kebenaran** (*single source of truth*) daftar role per rute halaman & item sidebar, agar `AppSidebar.tsx` dan guard `page.tsx` tidak pernah beda aturan.
+
+### 14.2 Perapian sidebar & ringkasan dashboard
+- [x] Update `AppSidebar.tsx` mengikuti Matriks Visibilitas Menu di atas:
+  - Hilangkan seluruh menu **Keuangan**, `Client`, `Kontrak`, `Penempatan`, dan `Laporan` dari `manajer`.
+  - Hilangkan `Absensi` dan `Cuti & Lembur` dari `finance`.
+  - Hilangkan `Reimbursement` dan `Laporan` keuangan dari `hr`.
+- [x] Update dashboard `src/app/page.tsx`:
+  - Hapus `manajer` dari `canSeeFinance` dan `canSeePayroll` (tampilkan ringkasan pengajuan cuti/lembur bawahan yang menunggu persetujuan saja).
+  - Pastikan `hr` dan `marketing` tidak melihat kartu saldo kas/omzet invoice.
+
+### 14.3 Pembatasan cakupan data (*Data Scoping*) untuk `manajer`
+- [x] Di `/karyawan` & `/karyawan/[id]` (beserta API-nya): jika user hanya berperan `manajer` (bukan `admin`/`owner`/`hr`/`finance`), filter daftar karyawan hanya `where: { managerId: session.employeeId }` dan **sembunyikan field gaji & tunjangan** (`baseSalary`, `allowance*`).
+- [x] Di `/absensi` (beserta `GET /api/attendance`): `manajer` hanya melihat rekap absensi bawahannya (`managerId = session.employeeId`).
+- [x] Pastikan `/cuti-lembur` juga hanya menampilkan daftar pengajuan bawahan untuk `manajer`.
+
+### 14.4 Tutup celah guard halaman & API
+- [x] Halaman `/penempatan` (`src/app/penempatan/page.tsx`): batasi hanya `["admin", "owner", "hr", "finance"]`, selain itu redirect ke `/portal` atau `/`.
+- [x] Halaman `/kontrak` (`src/app/kontrak/page.tsx`): batasi hanya `["admin", "owner", "hr", "finance", "marketing"]`.
+- [x] Halaman `/billing`, `/kas-bank`, `/akuntansi`, `/payroll`, `/kasbon`, `/reimbursement`, `/pajak-bpjs`, `/laporan`, `/clients`: selaraskan guard `hasAnyRole` dengan matriks baru (keluarkan `manajer` dari halaman keuangan, keluarkan `finance` dari `/absensi` & `/cuti-lembur`, keluarkan `hr` dari `/reimbursement` & `/laporan`).
+- [x] Endpoint API:
+  - `GET /api/employees` & `GET /api/employees/[id]`: tolak (`403`) jika bukan `["admin", "owner", "hr", "finance", "manajer"]` (dan terapkan scoping bawahan + sensor gaji untuk `manajer`).
+  - `GET /api/clients` & `GET /api/clients/[id]`: tolak (`403`) jika bukan `["admin", "owner", "hr", "finance", "marketing"]`.
+  - `GET /api/settings/*`: batasi hanya `["admin", "owner", "hr", "finance"]`.
+
+### 14.5 Pemisahan tab di halaman `Pengaturan`
+- [x] Di `SettingsManager.tsx` & `/pengaturan`:
+  - Tab **Manajemen User & Audit Log**: hanya `admin` (dan `owner` *read-only*).
+  - Tab **Profil Perusahaan & Format Nomor/NIK**: `admin`, `owner`, `hr`.
+  - Tab **Aturan Payroll, Pajak TER, BPJS & UMK**: `admin`, `owner`, `finance` (`hr` tidak perlu melihat/mengubah tarif pajak).
+
+### 14.6 Test & selesai
+- [x] Unit test matriks `rbac.ts`: verifikasi akses menu & halaman untuk ke-7 role (`admin`, `owner`, `hr`, `finance`, `marketing`, `manajer`, `karyawan`).
+- [x] Test skenario keamanan: `karyawan` ditolak di `/api/employees` & `/api/clients`; `manajer` tidak bisa akses halaman keuangan dan tidak menerima field gaji di API karyawan.
+- [x] Typecheck + test + deploy.
+
+**Urutan pengerjaan:** 14.1 → 14.4 → 14.3 → 14.2 → 14.5 → 14.6 (kunci API & guard URL dulu, baru scoping data dan penyembunyian menu UI).
 
 ---
 
@@ -308,6 +391,7 @@ flowchart LR
 5. **Sprint E:** Offboarding, dokumen karyawan, hierarki, shift/roster, timesheet client.
 6. **Sprint F:** GL/jurnal otomatis, AR/AP, laporan keuangan, ekspor Accurate.
 7. **Sprint G:** Background job, test lengkap, CI, backup/monitoring, lisensi.
-8. **Sprint H (disarankan didahulukan sebelum payroll Januari):** Fase 13 — verifikasi payroll karyawan HR → Finance + tutup celah ubah gaji langsung.
+8. **Sprint H (selesai):** Fase 13 — verifikasi payroll karyawan HR → Finance + tutup celah ubah gaji langsung.
+9. **Sprint I (disarankan berikutnya):** Fase 14 — perapian hak akses role, visibilitas menu per divisi, scoping data Manajer, dan penutupan celah guard URL/API.
 
 > Setiap sprint diakhiri: **typecheck + test + migrasi Neon + review alur bisnis** sebelum lanjut.

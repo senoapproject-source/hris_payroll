@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import {
   ArrowLeft,
   User,
@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { hasAnyRole, requireSession } from "@/lib/auth";
+import { canSeeSalaryAmounts, isManagerOnlyScope } from "@/lib/rbac";
 import { decryptSensitive, maskSensitive } from "@/lib/crypto";
 import { formatDateID } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
@@ -31,6 +32,8 @@ export default async function EmployeeDetailPage({
   const canEdit = hasAnyRole(session, ["admin", "hr"]);
   const canApproveComp = hasAnyRole(session, ["admin", "finance", "owner"]);
   const canRevealPayroll = hasAnyRole(session, ["admin", "hr", "finance", "owner"]);
+  const managerScoped = isManagerOnlyScope(session.roles);
+  const showSalary = canSeeSalaryAmounts(session.roles);
 
   const { id: rawId } = await params;
   let employeeId: bigint;
@@ -83,6 +86,13 @@ export default async function EmployeeDetailPage({
 
   if (!emp) {
     notFound();
+  }
+
+  if (
+    managerScoped &&
+    (emp.managerId === null || emp.managerId !== session.employeeId)
+  ) {
+    redirect("/karyawan");
   }
 
   const ktpPlain = decryptSensitive(emp.ktpNumber);
@@ -240,17 +250,22 @@ export default async function EmployeeDetailPage({
             bpjsTkPlain: canRevealPayroll ? bpjsTkPlain : null,
           }}
           compensation={{
-            baseSalary: emp.baseSalary !== null ? emp.baseSalary.toString() : null,
+            baseSalary:
+              showSalary && emp.baseSalary !== null
+                ? emp.baseSalary.toString()
+                : null,
             allowancePosition:
-              emp.allowancePosition !== null
+              showSalary && emp.allowancePosition !== null
                 ? emp.allowancePosition.toString()
                 : null,
             allowanceTransport:
-              emp.allowanceTransport !== null
+              showSalary && emp.allowanceTransport !== null
                 ? emp.allowanceTransport.toString()
                 : null,
             allowanceMeal:
-              emp.allowanceMeal !== null ? emp.allowanceMeal.toString() : null,
+              showSalary && emp.allowanceMeal !== null
+                ? emp.allowanceMeal.toString()
+                : null,
           }}
           placements={emp.placements.map((p) => ({
             id: p.id.toString(),
@@ -292,33 +307,42 @@ export default async function EmployeeDetailPage({
             emergencyContactPhone: emp.emergencyContactPhone,
           }}
           currentComp={{
-            baseSalary: emp.baseSalary !== null ? emp.baseSalary.toString() : null,
+            baseSalary:
+              showSalary && emp.baseSalary !== null
+                ? emp.baseSalary.toString()
+                : null,
             allowancePosition:
-              emp.allowancePosition !== null
+              showSalary && emp.allowancePosition !== null
                 ? emp.allowancePosition.toString()
                 : null,
             allowanceTransport:
-              emp.allowanceTransport !== null
+              showSalary && emp.allowanceTransport !== null
                 ? emp.allowanceTransport.toString()
                 : null,
             allowanceMeal:
-              emp.allowanceMeal !== null ? emp.allowanceMeal.toString() : null,
+              showSalary && emp.allowanceMeal !== null
+                ? emp.allowanceMeal.toString()
+                : null,
           }}
-          compensations={emp.compensations.map((c) => ({
-            id: c.id.toString(),
-            effectiveFrom: c.effectiveFrom.toISOString(),
-            baseSalary: c.baseSalary.toString(),
-            allowancePosition: c.allowancePosition.toString(),
-            allowanceTransport: c.allowanceTransport.toString(),
-            allowanceMeal: c.allowanceMeal.toString(),
-            allowanceOther: c.allowanceOther.toString(),
-            reason: c.reason,
-            skNumber: c.skNumber,
-            status: c.status,
-            creatorName: c.creator.name,
-            approverName: c.approver?.name ?? null,
-            rejectionNote: c.rejectionNote,
-          }))}
+          compensations={
+            showSalary
+              ? emp.compensations.map((c) => ({
+                  id: c.id.toString(),
+                  effectiveFrom: c.effectiveFrom.toISOString(),
+                  baseSalary: c.baseSalary.toString(),
+                  allowancePosition: c.allowancePosition.toString(),
+                  allowanceTransport: c.allowanceTransport.toString(),
+                  allowanceMeal: c.allowanceMeal.toString(),
+                  allowanceOther: c.allowanceOther.toString(),
+                  reason: c.reason,
+                  skNumber: c.skNumber,
+                  status: c.status,
+                  creatorName: c.creator.name,
+                  approverName: c.approver?.name ?? null,
+                  rejectionNote: c.rejectionNote,
+                }))
+              : []
+          }
           documents={emp.documents.map((d) => ({
             id: d.id.toString(),
             docType: d.docType,

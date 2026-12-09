@@ -10,7 +10,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function ClientsPage() {
-  const session = await requireSession(["admin", "owner", "hr", "finance", "marketing", "manajer"]);
+  const session = await requireSession(["admin", "owner", "hr", "finance", "marketing"]);
   const canEdit = hasAnyRole(session, ["admin", "hr", "marketing"]);
 
   const clients = await prisma.client.findMany({

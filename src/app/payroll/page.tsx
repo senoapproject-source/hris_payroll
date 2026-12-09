@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PayrollPage() {
   const session = await requireSession();
-  if (!hasAnyRole(session, ["admin", "owner", "hr", "finance", "manajer"])) {
+  if (!hasAnyRole(session, ["admin", "owner", "hr", "finance"])) {
     redirect("/portal");
   }
 

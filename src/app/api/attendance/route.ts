@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getSession, hasAnyRole } from "@/lib/auth";
+import { isManagerOnlyScope } from "@/lib/rbac";
 import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
 import { getTodayWibDate } from "@/lib/wib";
@@ -37,18 +38,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const canViewAll = hasAnyRole(session, [
-    "admin",
-    "owner",
-    "hr",
-    "finance",
-    "manajer",
-  ]);
+  const canViewAll = hasAnyRole(session, ["admin", "owner", "hr"]);
+  const managerScoped = isManagerOnlyScope(session.roles);
   const { searchParams } = new URL(req.url);
   const dateParam = searchParams.get("date")?.trim();
 
   const where: Record<string, unknown> = {};
-  if (!canViewAll) {
+  if (managerScoped) {
+    where.employee = { managerId: session.employeeId ?? -1n };
+  } else if (!canViewAll) {
     if (!session.employeeId) return NextResponse.json({ data: [] });
     where.employeeId = session.employeeId;
   }
