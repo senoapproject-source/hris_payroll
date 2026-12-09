@@ -28,6 +28,28 @@ export function AppShellClient({
   children,
 }: AppShellClientProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("hris_sidebar_collapsed");
+      if (saved === "1") setSidebarCollapsed(true);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  function toggleSidebarCollapse() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("hris_sidebar_collapsed", next ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
 
   // Kunci scroll body saat drawer mobile terbuka
   useEffect(() => {
@@ -51,6 +73,8 @@ export function AppShellClient({
           hasEmployeeProfile={hasEmployeeProfile}
           payrollPendingCount={payrollPendingCount}
           payrollRevisionCount={payrollRevisionCount}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={toggleSidebarCollapse}
         />
       </div>
 

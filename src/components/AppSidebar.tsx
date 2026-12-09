@@ -23,6 +23,8 @@ import {
   ClipboardCheck,
   BookOpen,
   X,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { MODULE_ROLES } from "@/lib/rbac";
 
@@ -34,6 +36,8 @@ interface SidebarProps {
   hasEmployeeProfile?: boolean;
   payrollPendingCount?: number;
   payrollRevisionCount?: number;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
   onNavigate?: () => void;
   onClose?: () => void;
 }
@@ -179,6 +183,8 @@ export function AppSidebar({
   hasEmployeeProfile = false,
   payrollPendingCount = 0,
   payrollRevisionCount = 0,
+  collapsed = false,
+  onToggleCollapse,
   onNavigate,
   onClose,
 }: SidebarProps) {
@@ -205,10 +211,13 @@ export function AppSidebar({
     if (visible.length === 0) return null;
     return (
       <div className="space-y-1">
-        {title && (
+        {title && !collapsed && (
           <div className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
             {title}
           </div>
+        )}
+        {title && collapsed && (
+          <div className="my-2 border-t border-zinc-100" aria-hidden="true" />
         )}
         {visible.map((item) => {
           const Icon = item.icon;
@@ -243,17 +252,22 @@ export function AppSidebar({
               key={item.href}
               href={item.href}
               onClick={onNavigate}
-              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition ${
+              title={collapsed ? item.label : undefined}
+              className={`relative flex items-center rounded-lg py-2 text-sm font-medium transition ${
+                collapsed ? "justify-center px-2" : "justify-between px-3"
+              } ${
                 isActive
                   ? "bg-zinc-900 text-white"
                   : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
               }`}
             >
-              <span className="flex items-center gap-2.5">
+              <span
+                className={`flex items-center ${collapsed ? "justify-center" : "gap-2.5"}`}
+              >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
+                {!collapsed && <span>{item.label}</span>}
               </span>
-              {dynamicBadge && (
+              {dynamicBadge && !collapsed && (
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
                     dynamicTone === "amber"
@@ -272,6 +286,17 @@ export function AppSidebar({
                   {dynamicBadge}
                 </span>
               )}
+              {dynamicBadge && collapsed && (
+                <span
+                  className={`absolute right-2 top-1.5 h-2 w-2 rounded-full ${
+                    dynamicTone === "amber"
+                      ? "bg-amber-400"
+                      : dynamicTone === "red"
+                        ? "bg-red-500"
+                        : "bg-zinc-400"
+                  }`}
+                />
+              )}
             </Link>
           );
         })}
@@ -280,9 +305,19 @@ export function AppSidebar({
   }
 
   return (
-    <aside className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col border-r border-zinc-200 bg-white">
-      <div className="flex items-center justify-between gap-2 border-b border-zinc-200 px-4 py-4">
-        <div className="flex min-w-0 items-center gap-3">
+    <aside
+      className={`sticky top-0 flex h-dvh shrink-0 flex-col border-r border-zinc-200 bg-white transition-all duration-200 ${
+        collapsed ? "w-[68px]" : "w-64"
+      }`}
+    >
+      <div
+        className={`flex items-center border-b border-zinc-200 py-4 ${
+          collapsed ? "flex-col gap-2 px-2" : "justify-between gap-2 px-4"
+        }`}
+      >
+        <div
+          className={`flex min-w-0 items-center ${collapsed ? "justify-center" : "gap-3"}`}
+        >
           {companyLogo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -295,13 +330,30 @@ export function AppSidebar({
               HP
             </div>
           )}
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-zinc-900">
-              HRIS Payroll
+          {!collapsed && (
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-zinc-900">
+                HRIS Payroll
+              </div>
+              <div className="truncate text-xs text-zinc-500">{companyName}</div>
             </div>
-            <div className="truncate text-xs text-zinc-500">{companyName}</div>
-          </div>
+          )}
         </div>
+        {onToggleCollapse && (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? "Buka sidebar" : "Tutup sidebar"}
+            title={collapsed ? "Buka sidebar" : "Tutup sidebar"}
+            className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 lg:inline-flex"
+          >
+            {collapsed ? (
+              <ChevronRight className="h-4 w-4" />
+            ) : (
+              <ChevronLeft className="h-4 w-4" />
+            )}
+          </button>
+        )}
         {onClose && (
           <button
             type="button"
@@ -314,7 +366,7 @@ export function AppSidebar({
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-3">
+      <nav className={`flex-1 overflow-y-auto py-3 ${collapsed ? "px-2" : "px-3"}`}>
         {isEmployeeOnly ? (
           renderNavGroup("Portal Karyawan", PORTAL_NAV)
         ) : (
@@ -327,30 +379,49 @@ export function AppSidebar({
         )}
       </nav>
 
-      <div className="border-t border-zinc-200 p-3">
-        <div className="flex items-center justify-between gap-2 rounded-lg bg-zinc-50 px-3 py-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-xs font-semibold text-zinc-700">
+      <div className={`border-t border-zinc-200 ${collapsed ? "p-2" : "p-3"}`}>
+        {collapsed ? (
+          <div className="flex flex-col items-center gap-2">
+            <div
+              title={`${userName} (${userRoles.join(", ")})`}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-200 text-xs font-semibold text-zinc-700"
+            >
               {getInitials(userName)}
             </div>
-            <div className="min-w-0">
-              <div className="truncate text-xs font-semibold text-zinc-900">
-                {userName}
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Keluar"
+              className="rounded-md p-1.5 text-zinc-500 transition hover:bg-zinc-200 hover:text-zinc-900"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-zinc-50 px-3 py-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-xs font-semibold text-zinc-700">
+                {getInitials(userName)}
               </div>
-              <div className="truncate text-[11px] uppercase text-zinc-500">
-                {userRoles.join(", ")}
+              <div className="min-w-0">
+                <div className="truncate text-xs font-semibold text-zinc-900">
+                  {userName}
+                </div>
+                <div className="truncate text-[11px] uppercase text-zinc-500">
+                  {userRoles.join(", ")}
+                </div>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Keluar"
+              className="rounded-md p-1.5 text-zinc-500 transition hover:bg-zinc-200 hover:text-zinc-900"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Keluar"
-            className="rounded-md p-1.5 text-zinc-500 transition hover:bg-zinc-200 hover:text-zinc-900"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        </div>
+        )}
       </div>
     </aside>
   );
