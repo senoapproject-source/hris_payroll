@@ -19,7 +19,7 @@ import {
   Pencil,
   Lock,
   Mail,
-  Trash2,
+  AlertTriangle,
 } from "lucide-react";
 import { formatDateID } from "@/lib/format";
 import type { NumberingConfig, NumberingKey } from "@/lib/numbering";
@@ -218,6 +218,10 @@ export function SettingsManager({
   const [email, setEmail] = useState("");
   const [execRole, setExecRole] = useState<"owner" | "admin">("owner");
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [deactivateTarget, setDeactivateTarget] = useState<UserItem | null>(
+    null
+  );
+  const [userActionError, setUserActionError] = useState<string | null>(null);
 
   const normalizedExecEmail = email.trim().toLowerCase();
   const duplicateExecUser = normalizedExecEmail
@@ -344,6 +348,7 @@ export function SettingsManager({
   async function handleGenerateResetLink(user: UserItem) {
     setResetLoadingId(user.id);
     setResetLinkInfo(null);
+    setUserActionError(null);
     setCopiedReset(false);
     try {
       const res = await fetch(`/api/users/${user.id}/reset-link`, {
@@ -351,13 +356,15 @@ export function SettingsManager({
       });
       const data = await res.json();
       if (!res.ok) {
-        window.alert(data.error || "Gagal membuat link reset.");
+        setUserActionError(data.error || "Gagal membuat link reset kata sandi.");
       } else {
         setResetLinkInfo({
           userName: data.userName || user.name,
           url: data.resetUrl,
         });
       }
+    } catch {
+      setUserActionError("Tidak dapat terhubung ke server. Silakan coba lagi.");
     } finally {
       setResetLoadingId(null);
     }
@@ -373,8 +380,9 @@ export function SettingsManager({
   async function handleUpdateUserAccess(
     userId: string,
     payload: { roleCode?: string; isActive?: boolean }
-  ) {
+  ): Promise<boolean> {
     setUpdatingUserId(userId);
+    setUserActionError(null);
     try {
       const res = await fetch(`/api/users/${userId}`, {
         method: "PATCH",
@@ -383,34 +391,26 @@ export function SettingsManager({
       });
       const json = await res.json();
       if (!res.ok) {
-        window.alert(json.error || "Gagal memperbarui hak akses.");
-      } else {
-        router.refresh();
+        setUserActionError(json.error || "Gagal memperbarui hak akses pengguna.");
+        return false;
       }
+      router.refresh();
+      return true;
+    } catch {
+      setUserActionError("Tidak dapat terhubung ke server. Silakan coba lagi.");
+      return false;
     } finally {
       setUpdatingUserId(null);
     }
   }
 
-  async function handleDeleteUser(u: UserItem) {
-    if (
-      !window.confirm(
-        `Hapus akun login "${u.name}" (${u.email})? Data karyawan tidak ikut terhapus.`
-      )
-    ) {
-      return;
-    }
-    setUpdatingUserId(u.id);
-    try {
-      const res = await fetch(`/api/users/${u.id}`, { method: "DELETE" });
-      const json = await res.json();
-      if (!res.ok) {
-        window.alert(json.error || "Gagal menghapus akun.");
-      } else {
-        router.refresh();
-      }
-    } finally {
-      setUpdatingUserId(null);
+  async function handleConfirmDeactivate() {
+    if (!deactivateTarget) return;
+    const ok = await handleUpdateUserAccess(deactivateTarget.id, {
+      isActive: false,
+    });
+    if (ok) {
+      setDeactivateTarget(null);
     }
   }
 
@@ -1086,6 +1086,22 @@ export function SettingsManager({
                 )}
               </div>
 
+              {userActionError && !deactivateTarget && (
+                <div className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-6 py-3 text-xs text-red-700">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>{userActionError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setUserActionError(null)}
+                    className="rounded-md p-1 text-red-600 hover:bg-red-100"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+
               {resetLinkInfo && (
                 <div className="border-b border-emerald-200 bg-emerald-50 px-6 py-3.5 text-xs text-emerald-900">
                   <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
@@ -1214,11 +1230,16 @@ export function SettingsManager({
                                   <button
                                     type="button"
                                     disabled={updatingUserId === u.id}
-                                    onClick={() =>
-                                      handleUpdateUserAccess(u.id, {
-                                        isActive: !u.isActive,
-                                      })
-                                    }
+                                    onClick={() => {
+                                      if (u.isActive) {
+                                        setUserActionError(null);
+                                        setDeactivateTarget(u);
+                                      } else {
+                                        handleUpdateUserAccess(u.id, {
+                                          isActive: true,
+                                        });
+                                      }
+                                    }}
                                     className={`rounded-md border px-2.5 py-1 text-xs font-medium transition disabled:opacity-50 ${
                                       u.isActive
                                         ? "border-red-200 text-red-700 hover:bg-red-50"
@@ -1241,17 +1262,6 @@ export function SettingsManager({
                                       : "Link Reset"}
                                   </span>
                                 </button>
-                                {!isSelf && (
-                                  <button
-                                    type="button"
-                                    disabled={updatingUserId === u.id}
-                                    onClick={() => handleDeleteUser(u)}
-                                    title="Hapus akun login"
-                                    className="rounded-md p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
-                                )}
                               </div>
                             </td>
                           )}
@@ -1318,6 +1328,96 @@ export function SettingsManager({
           )}
         </div>
       </div>
+
+      {deactivateTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-semibold text-zinc-900">
+                    Nonaktifkan Akun Pengguna?
+                  </h3>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    Konfirmasi perubahan status akses untuk akun berikut.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={updatingUserId === deactivateTarget.id}
+                onClick={() => {
+                  setUserActionError(null);
+                  setDeactivateTarget(null);
+                }}
+                className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 disabled:opacity-50"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm">
+              <div className="font-semibold text-zinc-900">
+                {deactivateTarget.name}
+              </div>
+              <div className="text-xs text-zinc-600">
+                {deactivateTarget.email}
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-2 text-xs leading-relaxed text-zinc-600">
+              <p>Jika akun ini dinonaktifkan:</p>
+              <ul className="list-disc space-y-1 pl-5">
+                <li>
+                  Pengguna tidak lagi dapat masuk (login) ke sistem.
+                </li>
+                <li>
+                  Data karyawan dan riwayat aktivitas (audit log) tetap tersimpan
+                  aman dan tidak dihapus.
+                </li>
+                <li>
+                  Akun dapat diaktifkan kembali kapan saja melalui tombol{" "}
+                  <span className="font-semibold text-zinc-800">Aktifkan</span>.
+                </li>
+              </ul>
+            </div>
+
+            {userActionError && (
+              <div className="mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{userActionError}</span>
+              </div>
+            )}
+
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={updatingUserId === deactivateTarget.id}
+                onClick={() => {
+                  setUserActionError(null);
+                  setDeactivateTarget(null);
+                }}
+                className="rounded-lg border border-zinc-300 px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={updatingUserId === deactivateTarget.id}
+                onClick={handleConfirmDeactivate}
+                className="rounded-lg bg-red-600 px-4 py-2 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {updatingUserId === deactivateTarget.id
+                  ? "Menonaktifkan..."
+                  : "Ya, Nonaktifkan"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
