@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   CheckCircle2,
   Clock,
@@ -12,6 +12,18 @@ import {
   Landmark,
   ShieldCheck,
 } from "lucide-react";
+import { PageHeader } from "@/components/PageHeader";
+import {
+  SpreadsheetTable,
+  SS_THEAD,
+  SS_TH_NUM,
+  SS_TH,
+  SS_TH_LAST,
+  SS_TR,
+  SS_TD_NUM,
+  SS_TD,
+  SS_TD_LAST,
+} from "@/components/SpreadsheetTable";
 
 export interface RemittanceRow {
   id: string;
@@ -81,7 +93,15 @@ export function TaxBpjsManager({
   canPay: boolean;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<"remittance" | "export" | "a1">("remittance");
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get("tab");
+  const [tab, setTab] = useState<"remittance" | "export" | "a1">(
+    urlTab === "export" || urlTab === "a1" ? urlTab : "remittance"
+  );
+
+  useEffect(() => {
+    setTab(urlTab === "export" || urlTab === "a1" ? urlTab : "remittance");
+  }, [urlTab]);
   const [exportYear, setExportYear] = useState(selectedYear);
   const [exportMonth, setExportMonth] = useState(new Date().getMonth() + 1);
 
@@ -136,10 +156,14 @@ export function TaxBpjsManager({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      <PageHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-xl font-bold text-zinc-900">
-            Pajak PPh 21, BPJS &amp; Bukti Potong 1721-A1
+            {tab === "export"
+              ? "Ekspor CSV e-Bupot 21 & BPJS"
+              : tab === "a1"
+                ? "Bukti Potong 1721-A1"
+                : "Jadwal & Pembayaran Setoran Pajak / BPJS"}
           </h1>
           <p className="mt-0.5 text-sm text-zinc-500">
             Jadwal kewajiban setor DJP &amp; BPJS, ekspor CSV e-Bupot 21 / SIPP Edabu, serta cetak Formulir 1721-A1 tahunan.
@@ -160,7 +184,7 @@ export function TaxBpjsManager({
             ))}
           </select>
         </div>
-      </div>
+      </PageHeader>
 
       {/* Ringkasan KPI */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -237,83 +261,80 @@ export function TaxBpjsManager({
       </div>
 
       {tab === "remittance" && (
-        <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-500">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Jenis Kewajiban</th>
-                  <th className="px-4 py-3 font-semibold">Periode &amp; Client</th>
-                  <th className="px-4 py-3 font-semibold">Jatuh Tempo</th>
-                  <th className="px-4 py-3 text-right font-semibold">Nominal</th>
-                  <th className="px-4 py-3 font-semibold">Status &amp; NTPN</th>
-                  <th className="px-4 py-3 text-right font-semibold">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {remittances.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-zinc-400">
-                      Jadwal setoran terbentuk otomatis saat periode Payroll dikunci (Lock).
-                    </td>
-                  </tr>
-                ) : (
-                  remittances.map((r) => (
-                    <tr key={r.id} className="hover:bg-zinc-50/70">
-                      <td className="px-4 py-3 font-semibold text-zinc-900">
-                        {r.remittanceType === "PPH21"
-                          ? "PPh Pasal 21 (DJP)"
-                          : "BPJS Kesehatan & TK"}
-                      </td>
-                      <td className="px-4 py-3 text-zinc-700">
-                        <div>
-                          {MONTH_NAMES[r.periodMonth]} {r.periodYear}{" "}
-                          {r.periodType === "thr" ? "(THR)" : ""}
-                        </div>
-                        <div className="text-[11px] text-zinc-400">{r.clientName}</div>
-                      </td>
-                      <td className="px-4 py-3 text-zinc-600">{r.dueDate}</td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-zinc-900">
-                        {fmtRp(r.amount)}
-                      </td>
-                      <td className="px-4 py-3">
-                        {r.status === "paid" ? (
-                          <div>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                              <CheckCircle2 className="h-3 w-3" /> Lunas ({r.paidDate})
-                            </span>
-                            <div className="mt-0.5 text-[11px] text-zinc-500">
-                              NTPN/Ref: {r.ntpnOrRef} • {r.cashAccountName}
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
-                            <Clock className="h-3 w-3" /> Belum Disetor
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {r.status !== "paid" && canPay && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPayingItem(r);
-                              setErrorMsg(null);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800"
-                          >
-                            <Landmark className="h-3.5 w-3.5" />
-                            Catat Setoran
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+        remittances.length === 0 ? (
+          <div className="overflow-hidden rounded-xl border border-zinc-300 bg-white">
+            <div className="px-4 py-8 text-center text-xs text-zinc-400">
+              Jadwal setoran terbentuk otomatis saat periode Payroll dikunci (Lock).
+            </div>
           </div>
-        </div>
+        ) : (
+          <SpreadsheetTable rowCount={remittances.length}>
+            <thead className={SS_THEAD}>
+              <tr>
+                <th className={SS_TH_NUM}>#</th>
+                <th className={SS_TH}>Jenis Kewajiban</th>
+                <th className={SS_TH}>Periode</th>
+                <th className={SS_TH}>Client</th>
+                <th className={SS_TH}>Jatuh Tempo</th>
+                <th className={`${SS_TH} text-right`}>Nominal</th>
+                <th className={SS_TH}>Status &amp; NTPN</th>
+                <th className={`${SS_TH_LAST} text-center`}>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {remittances.map((r, idx) => (
+                <tr key={r.id} className={SS_TR}>
+                  <td className={SS_TD_NUM}>{idx + 1}</td>
+                  <td className={`${SS_TD} font-semibold text-zinc-900`}>
+                    {r.remittanceType === "PPH21"
+                      ? "PPh Pasal 21 (DJP)"
+                      : "BPJS Kesehatan & TK"}
+                  </td>
+                  <td className={`${SS_TD} text-zinc-700`}>
+                    {MONTH_NAMES[r.periodMonth]} {r.periodYear}{" "}
+                    {r.periodType === "thr" ? "(THR)" : ""}
+                  </td>
+                  <td className={`${SS_TD} text-zinc-700`}>{r.clientName}</td>
+                  <td className={`${SS_TD} text-zinc-600`}>{r.dueDate}</td>
+                  <td className={`${SS_TD} text-right font-mono font-semibold text-zinc-900`}>
+                    {fmtRp(r.amount)}
+                  </td>
+                  <td className={SS_TD}>
+                    {r.status === "paid" ? (
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          <CheckCircle2 className="h-3 w-3" /> Lunas ({r.paidDate})
+                        </span>
+                        <span className="text-[11px] text-zinc-500">
+                          {r.ntpnOrRef} • {r.cashAccountName}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                        <Clock className="h-3 w-3" /> Belum Disetor
+                      </span>
+                    )}
+                  </td>
+                  <td className={`${SS_TD_LAST} text-center`}>
+                    {r.status !== "paid" && canPay && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayingItem(r);
+                          setErrorMsg(null);
+                        }}
+                        className="inline-flex items-center gap-1 rounded bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-zinc-800"
+                      >
+                        <Landmark className="h-3 w-3" />
+                        Catat Setoran
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </SpreadsheetTable>
+        )
       )}
 
       {tab === "export" && (
@@ -376,66 +397,71 @@ export function TaxBpjsManager({
       )}
 
       {tab === "a1" && (
-        <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-          <div className="border-b border-zinc-200 bg-zinc-50 px-4 py-3 text-xs text-zinc-600">
+        <div className="space-y-3">
+          <div className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-600">
             <ShieldCheck className="mr-1.5 inline h-4 w-4 text-emerald-600" />
             Formulir 1721-A1 menghitung akumulasi penghasilan bruto setahun, biaya jabatan, iuran JHT/JP karyawan, PTKP, dan Tarif Pasal 17 UU HPP.
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-500">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Karyawan</th>
-                  <th className="px-4 py-3 font-semibold">PTKP</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 text-center font-semibold">Periode Terkunci</th>
-                  <th className="px-4 py-3 text-right font-semibold">Akumulasi Bruto ({selectedYear})</th>
-                  <th className="px-4 py-3 text-right font-semibold">PPh 21 Dipotong</th>
-                  <th className="px-4 py-3 text-right font-semibold">Formulir</th>
+          <SpreadsheetTable rowCount={annualRows.length}>
+            <thead className={SS_THEAD}>
+              <tr>
+                <th className={SS_TH_NUM}>#</th>
+                <th className={SS_TH}>NIK</th>
+                <th className={SS_TH}>Karyawan</th>
+                <th className={SS_TH}>PTKP</th>
+                <th className={SS_TH}>Status</th>
+                <th className={`${SS_TH} text-center`}>Periode Terkunci</th>
+                <th className={`${SS_TH} text-right`}>Akumulasi Bruto ({selectedYear})</th>
+                <th className={`${SS_TH} text-right`}>PPh 21 Dipotong</th>
+                <th className={`${SS_TH_LAST} text-center`}>Formulir</th>
+              </tr>
+            </thead>
+            <tbody>
+              {annualRows.map((emp, idx) => (
+                <tr key={emp.employeeId} className={SS_TR}>
+                  <td className={SS_TD_NUM}>{idx + 1}</td>
+                  <td className={`${SS_TD} font-mono font-semibold text-zinc-700`}>
+                    {emp.nik}
+                  </td>
+                  <td className={`${SS_TD} font-medium text-zinc-900`}>
+                    {emp.fullName}
+                  </td>
+                  <td className={`${SS_TD} font-mono text-zinc-700`}>
+                    {emp.ptkpStatus}
+                  </td>
+                  <td className={SS_TD}>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        emp.status === "aktif"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-zinc-100 text-zinc-600"
+                      }`}
+                    >
+                      {emp.status}
+                    </span>
+                  </td>
+                  <td className={`${SS_TD} text-center font-mono text-zinc-700`}>
+                    {emp.lockedSlipsCount} slip
+                  </td>
+                  <td className={`${SS_TD} text-right font-mono text-zinc-800`}>
+                    {fmtRp(emp.ytdGross)}
+                  </td>
+                  <td className={`${SS_TD} text-right font-mono font-semibold text-zinc-900`}>
+                    {fmtRp(emp.ytdPph21)}
+                  </td>
+                  <td className={`${SS_TD_LAST} text-center`}>
+                    <Link
+                      href={`/pajak-bpjs/1721-a1/${emp.employeeId}?year=${selectedYear}`}
+                      className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-50"
+                    >
+                      <FileText className="h-3 w-3" />
+                      Buka 1721-A1
+                    </Link>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {annualRows.map((emp) => (
-                  <tr key={emp.employeeId} className="hover:bg-zinc-50/70">
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-zinc-900">{emp.fullName}</div>
-                      <div className="text-[11px] text-zinc-400">{emp.nik}</div>
-                    </td>
-                    <td className="px-4 py-3 font-medium text-zinc-700">{emp.ptkpStatus}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                          emp.status === "aktif"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-zinc-100 text-zinc-600"
-                        }`}
-                      >
-                        {emp.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-center text-zinc-700">
-                      {emp.lockedSlipsCount} slip
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-zinc-800">
-                      {fmtRp(emp.ytdGross)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold text-zinc-900">
-                      {fmtRp(emp.ytdPph21)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Link
-                        href={`/pajak-bpjs/1721-a1/${emp.employeeId}?year=${selectedYear}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50"
-                      >
-                        <FileText className="h-3.5 w-3.5" />
-                        Buka 1721-A1
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </SpreadsheetTable>
         </div>
       )}
 

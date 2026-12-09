@@ -1,12 +1,538 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   1. TOKEN PRIMITIF (Netral murni: abu-abu & hitam putih, tanpa warna brand)
+   ========================================================================== */
 :root {
-  --background: #f8f9fa;
-  --foreground: #18181b;
+  --neutral-50: #fafafa;
+  --neutral-100: #f5f5f5;
+  --neutral-150: #ebebeb;
+  --neutral-200: #e5e5e5;
+  --neutral-300: #d4d4d4;
+  --neutral-400: #a3a3a3;
+  --neutral-500: #737373;
+  --neutral-600: #525252;
+  --neutral-700: #404040;
+  --neutral-800: #262626;
+  --neutral-850: #1c1c1c;
+  --neutral-900: #171717;
+  --neutral-925: #141414;
+  --neutral-950: #0a0a0a;
+  --white: #ffffff;
+
+  /* Khusus pesan error validasi & titik status pill tema web */
+  --red-700: #b91c1c;
+  --red-400: #f87171;
+  --dot-ok-light: #15803d;
+  --dot-ok-dark: #4ade80;
+  --dot-warn-light: #b45309;
+  --dot-warn-dark: #fbbf24;
+
+  /* ========================================================================
+     2. TOKEN SEMANTIK — MODE TERANG (DEFAULT, semua pasangan >= 4.5:1)
+     ======================================================================== */
+  --surface-base: var(--neutral-100);
+  --surface-raised: var(--white);
+  --surface-sunken: var(--neutral-150);
+  --surface-row-alt: var(--neutral-50);
+  --surface-hover: var(--neutral-200);
+  --surface-selected: var(--neutral-200);
+  --text-primary: var(--neutral-900);
+  --text-secondary: var(--neutral-600);
+  --border-default: var(--neutral-200);
+  --border-strong: var(--neutral-300);
+  --action-primary: var(--neutral-900);
+  --on-action-primary: var(--white);
+  --action-primary-text: var(--on-action-primary);
+  --status-error: var(--red-700);
+  --status-dot-ok: var(--dot-ok-light);
+  --status-dot-warn: var(--dot-warn-light);
+  --status-dot-err: var(--red-700);
+  --status-dot-muted: var(--neutral-600);
+  --focus-ring: var(--neutral-900);
+
+  /* ========================================================================
+     3. TOKEN KOMPONEN — TEMA SOFTWARE (DEFAULT: padat, datar, grid penuh)
+     ======================================================================== */
+  --table-row-height: 2.125rem; /* 34px desktop */
+  --text-body: 0.8125rem; /* 13px */
+  --header-height: 2.75rem; /* 44px */
+  --control-radius: 0.375rem; /* 6px */
+  --card-radius: 0.375rem; /* 6px */
+  --card-padding: 0.75rem; /* 12px */
+  --content-max-width: 100%;
+  --page-title-size: 1.125rem; /* 18px */
+  --icon-size: 1rem; /* 16px */
+  --control-min-height: 2.125rem; /* 34px desktop */
+  --theme-transition: 150ms;
+
+  color-scheme: light;
+}
+
+/* Mode Gelap (semua pasangan teks & latar >= 4.5:1) */
+:root[data-mode="dark"] {
+  --surface-base: var(--neutral-950);
+  --surface-raised: var(--neutral-925);
+  --surface-sunken: var(--neutral-850);
+  --surface-row-alt: #181818;
+  --surface-hover: #222222;
+  --surface-selected: var(--neutral-800);
+  --text-primary: var(--neutral-50);
+  --text-secondary: var(--neutral-400);
+  --border-default: var(--neutral-800);
+  --border-strong: var(--neutral-700);
+  --action-primary: var(--neutral-50);
+  --on-action-primary: var(--neutral-950);
+  --action-primary-text: var(--on-action-primary);
+  --status-error: var(--red-400);
+  --status-dot-ok: var(--dot-ok-dark);
+  --status-dot-warn: var(--dot-warn-dark);
+  --status-dot-err: var(--red-400);
+  --status-dot-muted: var(--neutral-400);
+  --focus-ring: var(--neutral-50);
+
+  color-scheme: dark;
+}
+
+/* Tema Web Modern (SaaS lapang: sidebar melayang 16px, kartu terangkat, baris 60px, tanpa garis vertikal) */
+:root[data-theme="web"] {
+  --surface-base: #f0f0f0;
+  --surface-row-alt: var(--surface-raised);
+  --surface-hover: #f5f5f5;
+  --surface-selected: #eaeaea;
+  --table-row-height: 3.75rem; /* 60px (56-64px) */
+  --text-body: 0.9375rem; /* 15px */
+  --header-height: 3.5rem; /* 56px */
+  --control-radius: 0.75rem; /* 12px */
+  --card-radius: 1rem; /* 16px */
+  --card-padding: 1.25rem; /* 20px */
+  --content-max-width: 90rem; /* 1440px, rata kiri */
+  --page-title-size: clamp(1.5rem, 1.3rem + 0.5vw, 1.75rem); /* 28px */
+  --icon-size: 1.125rem; /* 18px */
+  --control-min-height: 2.5rem; /* 40px desktop */
+}
+
+:root[data-theme="web"][data-mode="dark"] {
+  --surface-base: #0a0a0a;
+  --surface-raised: #161616;
+  --surface-row-alt: #161616;
+  --surface-hover: #1f1f1f;
+  --surface-selected: #262626;
+  --border-default: #222222;
+  --border-strong: #2e2e2e;
+}
+
+/* Perangkat sentuh: target sentuh minimal 44x44px */
+@media (pointer: coarse) {
+  :root,
+  :root[data-theme="software"],
+  :root[data-theme="web"] {
+    --table-row-height: 2.75rem; /* 44px */
+    --control-min-height: 2.75rem; /* 44px */
+  }
+}
+
+/* Hormati prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --theme-transition: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+   BASE & TIPOGRAFI SISTEM (Ketebalan 400 & 500, font native per OS)
+   ========================================================================== */
+html {
+  background-color: var(--surface-base);
+  color: var(--text-primary);
+  font-size: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--surface-base);
+  color: var(--text-primary);
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  font-size: var(--text-body);
+  font-weight: 400;
+  line-height: 1.5;
+  transition:
+    background-color var(--theme-transition) ease,
+    color var(--theme-transition) ease;
+}
+
+/* Fokus keyboard kontras tinggi 2px di semua tema */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Angka tabular untuk data HR & keuangan */
+table,
+th,
+td,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Utilitas semantik eksplisit (mencegah bentrok Tailwind text-[var(...)]) */
+.text-body {
+  font-size: var(--text-body);
+}
+
+.text-on-action-primary {
+  color: var(--on-action-primary);
+}
+
+.theme-content-wrap {
+  width: 100%;
+  max-width: var(--content-max-width);
+}
+
+.theme-page-title {
+  font-size: var(--page-title-size);
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.theme-icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
+}
+
+/* Safe-area helpers untuk notch & home indicator */
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.safe-area-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* ==========================================================================
+   CONTAINER QUERY UNTUK KARTU & TABEL RESPONSIF (dengan fallback browser lama)
+   ========================================================================== */
+.cq-container {
+  container-type: inline-size;
+}
+
+.cq-table-desktop {
+  display: table;
+  width: 100%;
+}
+
+.cq-table-cards {
+  display: none;
+}
+
+/* Prioritas kolom tabel agar kolom penting (Cek Payroll & Kontrak) tidak terpotong */
+@container (max-width: 72rem) {
+  .cq-col-low {
+    display: none;
+  }
+}
+
+@container (max-width: 58rem) {
+  .cq-col-med {
+    display: none;
+  }
+}
+
+@container (max-width: 38rem) {
+  .cq-table-desktop {
+    display: none;
+  }
+  .cq-table-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+}
+
+/* Fallback untuk browser lama yang belum mendukung container queries */
+@supports not (container-type: inline-size) {
+  @media (max-width: 1152px) {
+    .cq-col-low {
+      display: none;
+    }
+  }
+  @media (max-width: 928px) {
+    .cq-col-med {
+      display: none;
+    }
+  }
+  @media (max-width: 639px) {
+    .cq-table-desktop {
+      display: none;
+    }
+    .cq-table-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+  }
+}
+
+/* Scrollbar tipis & netral (native-friendly, tanpa warna brand) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 9999px;
+}
+
+/* ==========================================================================
+   ADAPTASI OTOMATIS HALAMAN EKSISTING KE TOKEN TEMA & MODE GELAP
+   ========================================================================== */
+:root main h1 {
+  font-size: var(--page-title-size);
+  font-weight: 500;
+}
+
+/* Hindari container sempit berpusat gaya company-profile di dalam area kerja aplikasi */
+:root main .theme-content-wrap > .max-w-6xl,
+:root main .theme-content-wrap > .max-w-5xl {
+  max-width: 100%;
+}
+
+/* ==========================================================================
+   PEMBEDA VISUAL TEGAS: TEMA WEB (SaaS Modern) vs TEMA SOFTWARE (Padat)
+   ========================================================================== */
+.web-only {
+  display: none;
+}
+.web-only-grid {
+  display: none;
+}
+.software-only {
+  display: block;
+}
+.software-only-cell {
+  display: table-cell;
+}
+
+:root[data-theme="web"] .web-only {
+  display: block;
+}
+:root[data-theme="web"] .web-only-grid {
+  display: grid;
+}
+:root[data-theme="web"] .software-only,
+:root[data-theme="web"] .software-only-cell {
+  display: none;
+}
+
+/* Sidebar melayang dengan sudut 16px dan jarak 12px dari tepi pada Tema Web */
+:root[data-theme="web"] .app-sidebar-desktop {
+  margin: 0.75rem 0 0.75rem 0.75rem;
+  height: calc(100dvh - 1.5rem);
+  border-radius: var(--card-radius);
+  border: 1px solid var(--border-default);
+  background-color: var(--surface-raised);
+  overflow: hidden;
+}
+
+/* Tabel Tema Web: tanpa garis vertikal, header normal-case 13px, sudut 16px */
+:root[data-theme="web"] .ss-table-shell {
+  border-radius: var(--card-radius);
+  border-color: var(--border-default);
+}
+
+:root[data-theme="web"] .ss-table-shell thead,
+:root[data-theme="web"] .ss-table-shell thead th {
+  background-color: var(--surface-raised);
+  text-transform: none;
+  font-size: 0.8125rem;
+  letter-spacing: normal;
+  border-right: none;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+:root[data-theme="web"] .ss-table-shell tbody td {
+  border-right: none;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+/* Status pill pada Tema Web vs kotak tipis pada Tema Software */
+:root[data-theme="web"] .status-pill {
+  border-radius: 9999px;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.8125rem;
+  background-color: var(--surface-base);
+  border-color: var(--border-default);
+}
+
+/* Hilangkan teks keterangan / subjudul panjang di header semua menu agar bersih */
+.page-header-clean p {
+  display: none;
+}
+
+:root main table tbody tr {
+  min-height: var(--table-row-height);
+}
+
+:root main table tbody td {
+  height: var(--table-row-height);
+}
+
+/* Flat design: hilangkan blur dekoratif dan bayangan tebal */
+:root .backdrop-blur-xs,
+:root .backdrop-blur-sm,
+:root .backdrop-blur {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root .shadow-lg,
+:root .shadow-xl,
+:root .shadow-2xl {
+  box-shadow: 0 0 0 1px var(--border-default) !important;
+}
+
+/* Pemetaan lengkap permukaan, baris tabel, badge, dan teks pada mode gelap */
+:root[data-mode="dark"] .bg-white,
+:root[data-mode="dark"] .bg-white\/95,
+:root[data-mode="dark"] .odd\:bg-white:nth-child(odd) {
+  background-color: var(--surface-raised) !important;
+}
+
+:root[data-mode="dark"] .bg-zinc-50,
+:root[data-mode="dark"] .bg-zinc-50\/50,
+:root[data-mode="dark"] .bg-zinc-50\/80,
+:root[data-mode="dark"] .bg-zinc-50\/95,
+:root[data-mode="dark"] .even\:bg-zinc-50\/50:nth-child(even) {
+  background-color: var(--surface-row-alt) !important;
+}
+
+:root[data-mode="dark"] .bg-zinc-100,
+:root[data-mode="dark"] .bg-zinc-100\/70,
+:root[data-mode="dark"] .bg-zinc-100\/80,
+:root[data-mode="dark"] .bg-zinc-200 {
+  background-color: var(--surface-sunken) !important;
+}
+
+:root[data-mode="dark"] .bg-zinc-900 {
+  background-color: var(--action-primary) !important;
+  color: var(--on-action-primary) !important;
+}
+
+:root[data-mode="dark"] .bg-zinc-900 * {
+  color: var(--on-action-primary);
+}
+
+:root[data-mode="dark"] .text-zinc-900,
+:root[data-mode="dark"] .text-zinc-800 {
+  color: var(--text-primary) !important;
+}
+
+:root[data-mode="dark"] .text-zinc-700,
+:root[data-mode="dark"] .text-zinc-600,
+:root[data-mode="dark"] .text-zinc-500,
+:root[data-mode="dark"] .text-zinc-400 {
+  color: var(--text-secondary) !important;
+}
+
+:root[data-mode="dark"] .border-zinc-200,
+:root[data-mode="dark"] .border-zinc-200\/80,
+:root[data-mode="dark"] .border-zinc-200\/90,
+:root[data-mode="dark"] .border-zinc-100 {
+  border-color: var(--border-default) !important;
+}
+
+:root[data-mode="dark"] .border-zinc-300 {
+  border-color: var(--border-strong) !important;
+}
+
+:root[data-mode="dark"] .divide-zinc-200 > :not([hidden]) ~ :not([hidden]),
+:root[data-mode="dark"] .divide-zinc-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border-default) !important;
+}
+
+:root[data-mode="dark"] input:not([type="checkbox"]):not([type="radio"]),
+:root[data-mode="dark"] select,
+:root[data-mode="dark"] textarea {
+  background-color: var(--surface-sunken);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+:root[data-mode="dark"] .hover\:bg-zinc-50:hover,
+:root[data-mode="dark"] .hover\:bg-zinc-100:hover,
+:root[data-mode="dark"] .hover\:bg-sky-50\/60:hover,
+:root[data-mode="dark"] .group:hover .group-hover\:bg-sky-50 {
+  background-color: var(--surface-hover) !important;
+}
+
+/* Badge & banner status pastel pada modul eksisting -> kontras >= 4.5:1 di mode gelap */
+:root[data-mode="dark"] .bg-emerald-50,
+:root[data-mode="dark"] .bg-emerald-100 {
+  background-color: var(--surface-sunken) !important;
+  border-color: var(--border-strong) !important;
+}
+:root[data-mode="dark"] .text-emerald-700,
+:root[data-mode="dark"] .text-emerald-800,
+:root[data-mode="dark"] .text-emerald-900 {
+  color: var(--text-primary) !important;
+}
+
+:root[data-mode="dark"] .bg-amber-50,
+:root[data-mode="dark"] .bg-amber-100 {
+  background-color: var(--surface-sunken) !important;
+  border-color: var(--border-strong) !important;
+}
+:root[data-mode="dark"] .text-amber-700,
+:root[data-mode="dark"] .text-amber-800,
+:root[data-mode="dark"] .text-amber-900 {
+  color: var(--text-primary) !important;
+}
+
+:root[data-mode="dark"] .bg-red-50,
+:root[data-mode="dark"] .bg-red-100 {
+  background-color: var(--surface-sunken) !important;
+  border-color: var(--status-error) !important;
+}
+:root[data-mode="dark"] .text-red-600,
+:root[data-mode="dark"] .text-red-700,
+:root[data-mode="dark"] .text-red-800 {
+  color: var(--status-error) !important;
+}
+
+:root[data-mode="dark"] .bg-sky-50,
+:root[data-mode="dark"] .bg-blue-50 {
+  background-color: var(--surface-sunken) !important;
+  border-color: var(--border-strong) !important;
+}
+:root[data-mode="dark"] .text-sky-700,
+:root[data-mode="dark"] .text-blue-700 {
+  color: var(--text-primary) !important;
 }

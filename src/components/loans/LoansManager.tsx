@@ -13,6 +13,18 @@ import {
 } from "lucide-react";
 import { formatDateID, formatRupiah } from "@/lib/format";
 import { onlyDigits } from "@/lib/input-format";
+import { PageHeader } from "@/components/PageHeader";
+import {
+  SpreadsheetTable,
+  SS_THEAD,
+  SS_TH_NUM,
+  SS_TH,
+  SS_TH_LAST,
+  SS_TR,
+  SS_TD_NUM,
+  SS_TD,
+  SS_TD_LAST,
+} from "@/components/SpreadsheetTable";
 
 export interface LoanInstallmentItem {
   id: string;
@@ -159,7 +171,7 @@ export function LoansManager({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <PageHeader className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-zinc-900">
             Kasbon &amp; Pinjaman Karyawan
@@ -181,7 +193,7 @@ export function LoansManager({
             Input Pengajuan Kasbon
           </button>
         )}
-      </div>
+      </PageHeader>
 
       {/* KPI */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -215,104 +227,106 @@ export function LoansManager({
       </div>
 
       {/* Tabel */}
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-500">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Karyawan</th>
-                <th className="px-4 py-3 text-right font-semibold">Pokok Pinjaman</th>
-                <th className="px-4 py-3 text-right font-semibold">Cicilan / Bulan</th>
-                <th className="px-4 py-3 text-right font-semibold">Sisa Saldo</th>
-                <th className="px-4 py-3 font-semibold">Mulai Potong &amp; Keperluan</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 text-right font-semibold">Aksi Finance</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {loans.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-zinc-400">
-                    <WalletCards className="mx-auto mb-2 h-6 w-6 text-zinc-300" />
-                    Belum ada pengajuan atau pinjaman kasbon karyawan.
-                  </td>
-                </tr>
-              ) : (
-                loans.map((l) => (
-                  <tr key={l.id} className="hover:bg-zinc-50/70">
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-zinc-900">
-                        {l.employeeName}
-                      </div>
-                      <div className="text-[11px] text-zinc-400">{l.employeeNik}</div>
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-zinc-800">
-                      {formatRupiah(l.principal)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-zinc-700">
-                      {formatRupiah(l.monthlyInstallment)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-zinc-900">
-                      {formatRupiah(l.remaining)}
-                      {l.installments.length > 0 && (
-                        <div className="text-[10px] font-normal text-emerald-700">
-                          {l.installments.length}x terpotong payroll
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="text-zinc-800">{formatDateID(l.startPeriod)}</div>
-                      <div className="text-[11px] text-zinc-500">{l.note || "-"}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      {l.approvalStatus === "pending" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
-                          <Clock className="h-3 w-3" /> Menunggu Finance
-                        </span>
-                      ) : l.status === "lunas" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                          <CheckCircle2 className="h-3 w-3" /> Lunas
-                        </span>
-                      ) : l.status === "aktif" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
-                          Aktif Dicicil
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600">
-                          {l.status}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      {l.approvalStatus === "pending" && canApprove && (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setApproveErr(null);
-                              setApproveLoan(l);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-zinc-800"
-                          >
-                            <Landmark className="h-3 w-3" /> Setujui &amp; Cairkan
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleReject(l.id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-50"
-                          >
-                            <XCircle className="h-3 w-3" /> Tolak
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      {loans.length === 0 ? (
+        <div className="overflow-hidden rounded-xl border border-zinc-300 bg-white">
+          <div className="px-4 py-10 text-center text-xs text-zinc-400">
+            <WalletCards className="mx-auto mb-2 h-6 w-6 text-zinc-300" />
+            Belum ada pengajuan atau pinjaman kasbon karyawan.
+          </div>
         </div>
-      </div>
+      ) : (
+        <SpreadsheetTable rowCount={loans.length}>
+          <thead className={SS_THEAD}>
+            <tr>
+              <th className={SS_TH_NUM}>#</th>
+              <th className={SS_TH}>NIK</th>
+              <th className={SS_TH}>Karyawan</th>
+              <th className={`${SS_TH} text-right`}>Pokok Pinjaman</th>
+              <th className={`${SS_TH} text-right`}>Cicilan / Bulan</th>
+              <th className={`${SS_TH} text-right`}>Sisa Saldo</th>
+              <th className={SS_TH}>Mulai Potong</th>
+              <th className={SS_TH}>Keperluan</th>
+              <th className={SS_TH}>Status</th>
+              <th className={`${SS_TH_LAST} text-center`}>Aksi Finance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loans.map((l, idx) => (
+              <tr key={l.id} className={SS_TR}>
+                <td className={SS_TD_NUM}>{idx + 1}</td>
+                <td className={`${SS_TD} font-mono font-semibold text-zinc-700`}>
+                  {l.employeeNik}
+                </td>
+                <td className={`${SS_TD} font-medium text-zinc-900`}>
+                  {l.employeeName}
+                </td>
+                <td className={`${SS_TD} text-right font-mono text-zinc-800`}>
+                  {formatRupiah(l.principal)}
+                </td>
+                <td className={`${SS_TD} text-right font-mono text-zinc-700`}>
+                  {formatRupiah(l.monthlyInstallment)}
+                </td>
+                <td className={`${SS_TD} text-right font-mono font-bold text-zinc-900`}>
+                  {formatRupiah(l.remaining)}
+                  {l.installments.length > 0 && (
+                    <span className="ml-1.5 text-[10px] font-normal text-emerald-700">
+                      ({l.installments.length}x)
+                    </span>
+                  )}
+                </td>
+                <td className={`${SS_TD} text-zinc-800`}>
+                  {formatDateID(l.startPeriod)}
+                </td>
+                <td className={`${SS_TD} max-w-xs truncate text-zinc-500`} title={l.note || "-"}>
+                  {l.note || "-"}
+                </td>
+                <td className={SS_TD}>
+                  {l.approvalStatus === "pending" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                      <Clock className="h-3 w-3" /> Menunggu Finance
+                    </span>
+                  ) : l.status === "lunas" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3 w-3" /> Lunas
+                    </span>
+                  ) : l.status === "aktif" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                      Aktif Dicicil
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600">
+                      {l.status}
+                    </span>
+                  )}
+                </td>
+                <td className={`${SS_TD_LAST} text-center`}>
+                  {l.approvalStatus === "pending" && canApprove && (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setApproveErr(null);
+                          setApproveLoan(l);
+                        }}
+                        className="inline-flex items-center gap-1 rounded bg-zinc-900 px-2 py-1 text-[11px] font-semibold text-white hover:bg-zinc-800"
+                      >
+                        <Landmark className="h-3 w-3" /> Setujui &amp; Cairkan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleReject(l.id)}
+                        className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
+                      >
+                        <XCircle className="h-3 w-3" /> Tolak
+                      </button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </SpreadsheetTable>
+      )}
 
       {/* Modal Input Kasbon */}
       {createOpen && (

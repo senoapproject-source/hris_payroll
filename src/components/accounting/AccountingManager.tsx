@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useMemo, FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useMemo, useEffect, FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   BookOpen,
   FileSpreadsheet,
@@ -12,6 +12,18 @@ import {
 } from "lucide-react";
 import { formatDateID, formatRupiah } from "@/lib/format";
 import { onlyDigits } from "@/lib/input-format";
+import { PageHeader } from "@/components/PageHeader";
+import {
+  SpreadsheetTable,
+  SS_THEAD,
+  SS_TH_NUM,
+  SS_TH,
+  SS_TH_LAST,
+  SS_TR,
+  SS_TD_NUM,
+  SS_TD,
+  SS_TD_LAST,
+} from "@/components/SpreadsheetTable";
 
 export interface CoaAccountRow {
   id: string;
@@ -79,7 +91,17 @@ export function AccountingManager({
   canCreateManual: boolean;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<"journal" | "tb" | "pnl" | "coa">("journal");
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get("tab");
+  const [tab, setTab] = useState<"journal" | "tb" | "pnl" | "coa">(
+    urlTab === "tb" || urlTab === "pnl" || urlTab === "coa" ? urlTab : "journal"
+  );
+
+  useEffect(() => {
+    setTab(
+      urlTab === "tb" || urlTab === "pnl" || urlTab === "coa" ? urlTab : "journal"
+    );
+  }, [urlTab]);
   const [fromDate, setFromDate] = useState(defaultFrom);
   const [toDate, setToDate] = useState(defaultTo);
 
@@ -181,10 +203,16 @@ export function AccountingManager({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      <PageHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-xl font-bold text-zinc-900">
-            Akuntansi Buku Besar (Double-Entry GL)
+            {tab === "tb"
+              ? "Neraca Saldo (Trial Balance)"
+              : tab === "pnl"
+                ? "Laporan Laba Rugi (P&L)"
+                : tab === "coa"
+                  ? "Daftar Akun (Chart of Accounts)"
+                  : "Jurnal Umum (Double-Entry GL)"}
           </h1>
           <p className="mt-0.5 text-sm text-zinc-500">
             Jurnal otomatis dari Payroll, Invoice, Kasbon, Pajak/BPJS &amp; Kas/Bank, lengkap dengan Neraca Saldo, Laba Rugi, dan Ekspor Accurate Online.
@@ -206,7 +234,7 @@ export function AccountingManager({
             </button>
           )}
         </div>
-      </div>
+      </PageHeader>
 
       {/* Ringkasan Keuangan */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -379,60 +407,58 @@ export function AccountingManager({
 
       {/* Tab 2: Trial Balance */}
       {tab === "tb" && (
-        <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-500">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Kode</th>
-                  <th className="px-4 py-3 font-semibold">Nama Akun</th>
-                  <th className="px-4 py-3 font-semibold">Kelompok</th>
-                  <th className="px-4 py-3 text-right font-semibold">Mutasi Debit</th>
-                  <th className="px-4 py-3 text-right font-semibold">Mutasi Kredit</th>
-                  <th className="px-4 py-3 text-right font-semibold">Saldo Akhir</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {accounts.map((a) => (
-                  <tr key={a.id} className="hover:bg-zinc-50/70">
-                    <td className="px-4 py-2.5 font-mono font-semibold text-zinc-900">
-                      {a.code}
-                    </td>
-                    <td className="px-4 py-2.5 text-zinc-900">{a.name}</td>
-                    <td className="px-4 py-2.5 text-zinc-500">
-                      {TYPE_LABELS[a.accountType] || a.accountType}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono text-zinc-800">
-                      {formatRupiah(a.totalDebit)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono text-zinc-800">
-                      {formatRupiah(a.totalCredit)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono font-bold text-zinc-900">
-                      {formatRupiah(a.netBalance)}
-                    </td>
-                  </tr>
-                ))}
-                <tr className="bg-zinc-900 font-bold text-white">
-                  <td colSpan={3} className="px-4 py-3">
-                    TOTAL NERACA SALDO
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {formatRupiah(summary.totalDebit)}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {formatRupiah(summary.totalCredit)}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {summary.totalDebit === summary.totalCredit
-                      ? "BALANCE"
-                      : "UNBALANCED"}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <SpreadsheetTable rowCount={accounts.length}>
+          <thead className={SS_THEAD}>
+            <tr>
+              <th className={SS_TH_NUM}>#</th>
+              <th className={SS_TH}>Kode</th>
+              <th className={SS_TH}>Nama Akun</th>
+              <th className={SS_TH}>Kelompok</th>
+              <th className={`${SS_TH} text-right`}>Mutasi Debit</th>
+              <th className={`${SS_TH} text-right`}>Mutasi Kredit</th>
+              <th className={`${SS_TH_LAST} text-right`}>Saldo Akhir</th>
+            </tr>
+          </thead>
+          <tbody>
+            {accounts.map((a, idx) => (
+              <tr key={a.id} className={SS_TR}>
+                <td className={SS_TD_NUM}>{idx + 1}</td>
+                <td className={`${SS_TD} font-mono font-semibold text-zinc-900`}>
+                  {a.code}
+                </td>
+                <td className={`${SS_TD} text-zinc-900`}>{a.name}</td>
+                <td className={`${SS_TD} text-zinc-500`}>
+                  {TYPE_LABELS[a.accountType] || a.accountType}
+                </td>
+                <td className={`${SS_TD} text-right font-mono text-zinc-800`}>
+                  {formatRupiah(a.totalDebit)}
+                </td>
+                <td className={`${SS_TD} text-right font-mono text-zinc-800`}>
+                  {formatRupiah(a.totalCredit)}
+                </td>
+                <td className={`${SS_TD_LAST} text-right font-mono font-bold text-zinc-900`}>
+                  {formatRupiah(a.netBalance)}
+                </td>
+              </tr>
+            ))}
+            <tr className="bg-zinc-900 font-bold text-white">
+              <td colSpan={4} className="px-4 py-2.5">
+                TOTAL NERACA SALDO
+              </td>
+              <td className="px-3 py-2.5 text-right font-mono">
+                {formatRupiah(summary.totalDebit)}
+              </td>
+              <td className="px-3 py-2.5 text-right font-mono">
+                {formatRupiah(summary.totalCredit)}
+              </td>
+              <td className="px-3 py-2.5 text-right font-mono">
+                {summary.totalDebit === summary.totalCredit
+                  ? "BALANCE"
+                  : "UNBALANCED"}
+              </td>
+            </tr>
+          </tbody>
+        </SpreadsheetTable>
       )}
 
       {/* Tab 3: Laba Rugi & Neraca */}
@@ -566,42 +592,40 @@ export function AccountingManager({
 
       {/* Tab 4: Daftar Akun COA */}
       {tab === "coa" && (
-        <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-500">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Kode Internal</th>
-                  <th className="px-4 py-3 font-semibold">Kode Accurate Online</th>
-                  <th className="px-4 py-3 font-semibold">Nama Akun</th>
-                  <th className="px-4 py-3 font-semibold">Tipe</th>
-                  <th className="px-4 py-3 font-semibold">Saldo Normal</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {accounts.map((a) => (
-                  <tr key={a.id}>
-                    <td className="px-4 py-2.5 font-mono font-bold text-zinc-900">
-                      {a.code}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-emerald-700">
-                      {a.accurateCode || a.code}
-                    </td>
-                    <td className="px-4 py-2.5 font-medium text-zinc-900">
-                      {a.name}
-                    </td>
-                    <td className="px-4 py-2.5 text-zinc-600">
-                      {TYPE_LABELS[a.accountType] || a.accountType}
-                    </td>
-                    <td className="px-4 py-2.5 uppercase text-zinc-500">
-                      {a.normalBalance}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <SpreadsheetTable rowCount={accounts.length}>
+          <thead className={SS_THEAD}>
+            <tr>
+              <th className={SS_TH_NUM}>#</th>
+              <th className={SS_TH}>Kode Internal</th>
+              <th className={SS_TH}>Kode Accurate Online</th>
+              <th className={SS_TH}>Nama Akun</th>
+              <th className={SS_TH}>Tipe</th>
+              <th className={SS_TH_LAST}>Saldo Normal</th>
+            </tr>
+          </thead>
+          <tbody>
+            {accounts.map((a, idx) => (
+              <tr key={a.id} className={SS_TR}>
+                <td className={SS_TD_NUM}>{idx + 1}</td>
+                <td className={`${SS_TD} font-mono font-bold text-zinc-900`}>
+                  {a.code}
+                </td>
+                <td className={`${SS_TD} font-mono text-emerald-700`}>
+                  {a.accurateCode || a.code}
+                </td>
+                <td className={`${SS_TD} font-medium text-zinc-900`}>
+                  {a.name}
+                </td>
+                <td className={`${SS_TD} text-zinc-600`}>
+                  {TYPE_LABELS[a.accountType] || a.accountType}
+                </td>
+                <td className={`${SS_TD_LAST} uppercase text-zinc-500`}>
+                  {a.normalBalance}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </SpreadsheetTable>
       )}
 
       {/* Modal Jurnal Manual */}

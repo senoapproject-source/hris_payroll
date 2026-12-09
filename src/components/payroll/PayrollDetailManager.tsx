@@ -29,6 +29,8 @@ import {
   PayrollDisbursementControls,
   type DisburseCashAccount,
 } from "@/components/payroll/PayrollDisbursementControls";
+import { PageHeader } from "@/components/PageHeader";
+import { matchesSearch } from "@/lib/search";
 
 export interface SlipLineItem {
   id: string;
@@ -303,14 +305,8 @@ export function PayrollDetailManager({ period, userRoles }: Props) {
   }, [slips]);
 
   const filteredSlips = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return slips;
-    return slips.filter(
-      (s) =>
-        s.fullName.toLowerCase().includes(q) ||
-        s.employeeNo.toLowerCase().includes(q) ||
-        s.position.toLowerCase().includes(q) ||
-        s.workLocation.toLowerCase().includes(q)
+    return slips.filter((s) =>
+      matchesSearch(search, s.fullName, s.employeeNo, s.position, s.workLocation)
     );
   }, [slips, search]);
 
@@ -387,7 +383,7 @@ export function PayrollDetailManager({ period, userRoles }: Props) {
   return (
     <div className="space-y-6">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <PageHeader className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <Link
             href="/payroll"
@@ -527,7 +523,7 @@ export function PayrollDetailManager({ period, userRoles }: Props) {
             </button>
           )}
         </div>
-      </div>
+      </PageHeader>
 
       {/* Feedback Banner */}
       {feedback && (

@@ -13,6 +13,18 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { formatDateID, formatRupiah } from "@/lib/format";
+import { PageHeader } from "@/components/PageHeader";
+import {
+  SpreadsheetTable,
+  SS_THEAD,
+  SS_TH_NUM,
+  SS_TH,
+  SS_TH_LAST,
+  SS_TR,
+  SS_TD_NUM,
+  SS_TD,
+  SS_TD_LAST,
+} from "@/components/SpreadsheetTable";
 
 export interface ReimbursementItem {
   id: string;
@@ -197,7 +209,7 @@ export function ReimbursementsManager({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div>
+      <PageHeader>
         <h1 className="text-2xl font-semibold text-zinc-900">
           Reimbursement Karyawan
         </h1>
@@ -206,7 +218,7 @@ export function ReimbursementsManager({
           yang disetujui otomatis masuk ke penggajian berikutnya{" "}
           <strong>tanpa dikenakan PPh 21 &amp; BPJS</strong>.
         </p>
-      </div>
+      </PageHeader>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -293,116 +305,106 @@ export function ReimbursementsManager({
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-        {filtered.length === 0 ? (
+      {filtered.length === 0 ? (
+        <div className="overflow-hidden rounded-xl border border-zinc-300 bg-white">
           <div className="px-6 py-12 text-center">
             <ReceiptText className="mx-auto h-9 w-9 text-zinc-300" />
             <p className="mt-2 text-sm text-zinc-500">
               Belum ada pengajuan reimbursement pada kategori ini.
             </p>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-500">
-                <tr>
-                  <th className="px-4 py-3">Karyawan</th>
-                  <th className="px-4 py-3">Tanggal &amp; Kategori</th>
-                  <th className="px-4 py-3">Keperluan &amp; Detail</th>
-                  <th className="px-4 py-3 text-right">Nominal</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200">
-                {filtered.map((item) => (
-                  <tr key={item.id} className="hover:bg-zinc-50/70">
-                    <td className="px-4 py-3.5 align-top">
-                      <div className="font-medium text-zinc-900">
-                        {item.employeeName}
-                      </div>
-                      <div className="font-mono text-xs text-zinc-500">
-                        {item.employeeNik}
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 align-top">
-                      <div className="text-xs font-medium text-zinc-900">
-                        {formatDateID(item.expenseDate)}
-                      </div>
-                      <span className="mt-1 inline-flex rounded bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-700">
-                        {CATEGORY_LABELS[item.category] || item.category}
-                      </span>
-                    </td>
-                    <td className="max-w-md px-4 py-3.5 align-top">
-                      <div className="font-medium text-zinc-900">
-                        {item.title}
-                      </div>
-                      <p className="mt-0.5 whitespace-pre-line text-xs text-zinc-600">
-                        {item.description}
-                      </p>
-                      {item.rejectionReason && (
-                        <p className="mt-1 text-xs font-medium text-red-600">
-                          Alasan tolak: {item.rejectionReason}
-                        </p>
-                      )}
-                      {item.approverName && (
-                        <p className="mt-1 text-[11px] text-zinc-400">
-                          Diproses oleh {item.approverName}
-                        </p>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-right align-top font-mono text-sm font-semibold text-zinc-900">
-                      {formatRupiah(BigInt(item.amount))}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 align-top">
-                      {renderStatusBadge(item)}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-right align-top">
-                      <div className="inline-flex items-center gap-1.5">
-                        {item.receiptDataUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewItem(item)}
-                            className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            <span>Bukti</span>
-                          </button>
-                        )}
-                        {canApprove && item.status === "pending" && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={busyId === item.id}
-                              onClick={() => handleApprove(item)}
-                              className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              <span>Setujui</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyId === item.id}
-                              onClick={() => {
-                                setRejectItem(item);
-                                setRejectReason("");
-                              }}
-                              className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                            >
-                              <XCircle className="h-3.5 w-3.5" />
-                              <span>Tolak</span>
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <SpreadsheetTable
+          rowCount={filtered.length}
+          totalCount={initialItems.length}
+        >
+          <thead className={SS_THEAD}>
+            <tr>
+              <th className={SS_TH_NUM}>#</th>
+              <th className={SS_TH}>NIK</th>
+              <th className={SS_TH}>Karyawan</th>
+              <th className={SS_TH}>Tanggal</th>
+              <th className={SS_TH}>Kategori</th>
+              <th className={SS_TH}>Keperluan</th>
+              <th className={`${SS_TH} text-right`}>Nominal</th>
+              <th className={SS_TH}>Status</th>
+              <th className={`${SS_TH_LAST} text-center`}>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((item, idx) => (
+              <tr key={item.id} className={SS_TR}>
+                <td className={SS_TD_NUM}>{idx + 1}</td>
+                <td className={`${SS_TD} font-mono font-semibold text-zinc-700`}>
+                  {item.employeeNik}
+                </td>
+                <td className={`${SS_TD} font-medium text-zinc-900`}>
+                  {item.employeeName}
+                </td>
+                <td className={`${SS_TD} text-zinc-700`}>
+                  {formatDateID(item.expenseDate)}
+                </td>
+                <td className={SS_TD}>
+                  <span className="inline-flex rounded bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-700">
+                    {CATEGORY_LABELS[item.category] || item.category}
+                  </span>
+                </td>
+                <td
+                  className={`${SS_TD} max-w-xs truncate text-zinc-700`}
+                  title={`${item.title} — ${item.description}`}
+                >
+                  <span className="font-medium text-zinc-900">{item.title}</span>
+                  {item.description ? ` — ${item.description}` : ""}
+                </td>
+                <td className={`${SS_TD} text-right font-mono font-semibold text-zinc-900`}>
+                  {formatRupiah(BigInt(item.amount))}
+                </td>
+                <td className={SS_TD}>{renderStatusBadge(item)}</td>
+                <td className={`${SS_TD_LAST} text-center`}>
+                  <div className="inline-flex items-center gap-1">
+                    {item.receiptDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewItem(item)}
+                        className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
+                      >
+                        <Eye className="h-3 w-3" />
+                        <span>Bukti</span>
+                      </button>
+                    )}
+                    {canApprove && item.status === "pending" && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => handleApprove(item)}
+                          className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>Setujui</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => {
+                            setRejectItem(item);
+                            setRejectReason("");
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-red-200 bg-white px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          <XCircle className="h-3 w-3" />
+                          <span>Tolak</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </SpreadsheetTable>
+      )}
 
       {/* Receipt Preview Modal */}
       {previewItem && previewItem.receiptDataUrl && (

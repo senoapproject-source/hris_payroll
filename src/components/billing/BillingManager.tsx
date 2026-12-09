@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Plus,
-  Receipt,
   Printer,
   CheckCircle2,
   Clock,
@@ -17,6 +16,19 @@ import {
 } from "lucide-react";
 import { formatDateID, formatRupiah, daysUntil } from "@/lib/format";
 import { onlyDigits } from "@/lib/input-format";
+import { PageHeader } from "@/components/PageHeader";
+import { RpIcon } from "@/components/RpIcon";
+import {
+  SpreadsheetTable,
+  SS_THEAD,
+  SS_TH_NUM,
+  SS_TH,
+  SS_TH_LAST,
+  SS_TR,
+  SS_TD_NUM,
+  SS_TD,
+  SS_TD_LAST,
+} from "@/components/SpreadsheetTable";
 
 export interface InvoiceRow {
   id: string;
@@ -275,7 +287,7 @@ export function BillingManager({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <PageHeader className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold text-zinc-900">
             Billing &amp; Invoice Client
@@ -299,7 +311,7 @@ export function BillingManager({
             Buat / Generate Invoice
           </button>
         )}
-      </div>
+      </PageHeader>
 
       {feedback && (
         <div
@@ -318,7 +330,7 @@ export function BillingManager({
         <div className="rounded-xl border border-zinc-200 bg-white p-4">
           <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
             <span>Total Ditagihkan</span>
-            <Receipt className="h-4 w-4 text-zinc-400" />
+            <RpIcon className="h-4 w-4 text-zinc-400" />
           </div>
           <div className="mt-2 font-mono text-lg font-semibold text-zinc-900">
             {formatRupiah(kpi.totalBilled)}
@@ -400,113 +412,115 @@ export function BillingManager({
             untuk membuat tagihan pertama.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-200 bg-zinc-50 font-semibold text-zinc-600">
-                <tr>
-                  <th className="px-4 py-3">No. Invoice &amp; PO/BAST</th>
-                  <th className="px-4 py-3">Client</th>
-                  <th className="px-4 py-3">Tgl Terbit / Jatuh Tempo</th>
-                  <th className="px-4 py-3 text-right">Total Tagihan</th>
-                  <th className="px-4 py-3 text-right">Sisa Piutang</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {filtered.map((inv) => {
-                  const remaining = BigInt(inv.totalAmount) - BigInt(inv.paidAmount);
-                  const dDue = daysUntil(inv.dueDate);
-                  const isOverdue =
-                    remaining > 0n &&
-                    inv.status !== "void" &&
-                    dDue !== null &&
-                    dDue < 0;
-                  const badge = isOverdue
-                    ? { label: "Jatuh Tempo", className: "bg-red-50 text-red-700" }
-                    : STATUS_BADGE[inv.status] || {
-                        label: inv.status,
-                        className: "bg-zinc-100 text-zinc-700",
-                      };
+          <SpreadsheetTable
+            rowCount={filtered.length}
+            totalCount={invoices.length}
+          >
+            <thead className={SS_THEAD}>
+              <tr>
+                <th className={SS_TH_NUM}>#</th>
+                <th className={SS_TH}>No. Invoice</th>
+                <th className={SS_TH}>PO / BAST</th>
+                <th className={SS_TH}>Kode</th>
+                <th className={SS_TH}>Client</th>
+                <th className={SS_TH}>Tgl Terbit</th>
+                <th className={SS_TH}>Jatuh Tempo</th>
+                <th className={`${SS_TH} text-right`}>Total Tagihan</th>
+                <th className={`${SS_TH} text-right`}>Sisa Piutang</th>
+                <th className={SS_TH}>Status</th>
+                <th className={`${SS_TH_LAST} text-center`}>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((inv, idx) => {
+                const remaining = BigInt(inv.totalAmount) - BigInt(inv.paidAmount);
+                const dDue = daysUntil(inv.dueDate);
+                const isOverdue =
+                  remaining > 0n &&
+                  inv.status !== "void" &&
+                  dDue !== null &&
+                  dDue < 0;
+                const badge = isOverdue
+                  ? { label: "Jatuh Tempo", className: "bg-red-50 text-red-700" }
+                  : STATUS_BADGE[inv.status] || {
+                      label: inv.status,
+                      className: "bg-zinc-100 text-zinc-700",
+                    };
 
-                  return (
-                    <tr key={inv.id} className="hover:bg-zinc-50/70">
-                      <td className="px-4 py-3">
-                        <div className="font-mono font-semibold text-zinc-900">
-                          {inv.invoiceNo}
-                        </div>
-                        <div className="text-[11px] text-zinc-500">
-                          {inv.poNumber ? `PO: ${inv.poNumber}` : "Tanpa PO"}
-                          {inv.bastRef ? ` • BAST: ${inv.bastRef}` : ""}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-zinc-900">
-                          {inv.clientName}
-                        </div>
-                        <div className="font-mono text-[11px] text-zinc-500">
-                          {inv.contractNo || inv.clientCode}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-zinc-700">
-                        <div>{formatDateID(inv.issueDate)}</div>
-                        <div className="text-[11px] text-zinc-500">
-                          Tempo: {formatDateID(inv.dueDate)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-zinc-900">
-                        {formatRupiah(inv.totalAmount)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-zinc-700">
-                        {formatRupiah(remaining)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
+                return (
+                  <tr key={inv.id} className={SS_TR}>
+                    <td className={SS_TD_NUM}>{idx + 1}</td>
+                    <td className={`${SS_TD} font-mono font-semibold text-zinc-900`}>
+                      {inv.invoiceNo}
+                    </td>
+                    <td className={`${SS_TD} text-zinc-500`}>
+                      {inv.poNumber ? `PO: ${inv.poNumber}` : "Tanpa PO"}
+                      {inv.bastRef ? ` • BAST: ${inv.bastRef}` : ""}
+                    </td>
+                    <td className={`${SS_TD} font-mono text-zinc-600`}>
+                      {inv.contractNo || inv.clientCode}
+                    </td>
+                    <td className={`${SS_TD} font-medium text-zinc-900`}>
+                      {inv.clientName}
+                    </td>
+                    <td className={`${SS_TD} text-zinc-700`}>
+                      {formatDateID(inv.issueDate)}
+                    </td>
+                    <td className={`${SS_TD} text-zinc-700`}>
+                      {formatDateID(inv.dueDate)}
+                    </td>
+                    <td className={`${SS_TD} text-right font-mono font-semibold text-zinc-900`}>
+                      {formatRupiah(inv.totalAmount)}
+                    </td>
+                    <td className={`${SS_TD} text-right font-mono text-zinc-700`}>
+                      {formatRupiah(remaining)}
+                    </td>
+                    <td className={SS_TD}>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
+                      >
+                        {isOverdue && <Clock className="h-3 w-3" />}
+                        {badge.label}
+                      </span>
+                    </td>
+                    <td className={`${SS_TD_LAST} text-center`}>
+                      <div className="inline-flex items-center gap-1">
+                        <Link
+                          href={`/billing/${inv.id}`}
+                          className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
                         >
-                          {isOverdue && <Clock className="h-3 w-3" />}
-                          {badge.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <Link
-                            href={`/billing/${inv.id}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
+                          <Printer className="h-3 w-3" />
+                          PDF
+                        </Link>
+                        {canManage && inv.status === "draft" && (
+                          <button
+                            type="button"
+                            onClick={() => markSent(inv.id)}
+                            className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
                           >
-                            <Printer className="h-3 w-3" />
-                            PDF
-                          </Link>
-                          {canManage && inv.status === "draft" && (
+                            <Send className="h-3 w-3" />
+                            Kirim
+                          </button>
+                        )}
+                        {canManage &&
+                          remaining > 0n &&
+                          inv.status !== "void" && (
                             <button
                               type="button"
-                              onClick={() => markSent(inv.id)}
-                              className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
+                              onClick={() => openPaymentModal(inv)}
+                              className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
                             >
-                              <Send className="h-3 w-3" />
-                              Kirim
+                              <CreditCard className="h-3 w-3" />
+                              Bayar
                             </button>
                           )}
-                          {canManage &&
-                            remaining > 0n &&
-                            inv.status !== "void" && (
-                              <button
-                                type="button"
-                                onClick={() => openPaymentModal(inv)}
-                                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
-                              >
-                                <CreditCard className="h-3 w-3" />
-                                Bayar
-                              </button>
-                            )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </SpreadsheetTable>
         )}
       </div>
 

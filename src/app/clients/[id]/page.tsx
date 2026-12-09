@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { hasAnyRole, requireSession } from "@/lib/auth";
 import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
 import { AppShell } from "@/components/AppShell";
+import { PageHeader } from "@/components/PageHeader";
 import {
   ClientContractsManager,
   type ClientContractItem,
@@ -94,7 +95,7 @@ export default async function ClientDetailPage({
       breadcrumb={`Beranda / Client / ${client.name}`}
     >
       <div className="mx-auto max-w-6xl space-y-6">
-        <div>
+        <PageHeader>
           <Link
             href="/clients"
             className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900"
@@ -140,7 +141,7 @@ export default async function ClientDetailPage({
               </div>
             </div>
           </div>
-        </div>
+        </PageHeader>
 
         <div className="grid grid-cols-1 gap-4 rounded-xl border border-zinc-200 bg-white p-5 sm:grid-cols-3">
           <div className="flex items-center gap-3">

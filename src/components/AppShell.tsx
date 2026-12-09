@@ -50,6 +50,7 @@ export async function AppShell({
       hasEmployeeProfile={Boolean(session.employeeId)}
       payrollPendingCount={payrollPendingCount}
       payrollRevisionCount={payrollRevisionCount}
+      initialTheme={session.theme}
       breadcrumb={breadcrumb}
     >
       {children}

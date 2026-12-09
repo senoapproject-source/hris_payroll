@@ -12,6 +12,18 @@ import {
 } from "lucide-react";
 import { formatDateID, formatRupiah } from "@/lib/format";
 import { onlyDigits } from "@/lib/input-format";
+import { PageHeader } from "@/components/PageHeader";
+import {
+  SpreadsheetTable,
+  SS_THEAD,
+  SS_TH_NUM,
+  SS_TH,
+  SS_TH_LAST,
+  SS_TR,
+  SS_TD_NUM,
+  SS_TD,
+  SS_TD_LAST,
+} from "@/components/SpreadsheetTable";
 
 export interface CashAccountRow {
   id: string;
@@ -196,7 +208,7 @@ export function CashBankManager({ accounts, transactions, canManage }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <PageHeader className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold text-zinc-900">
             Kas &amp; Bank Perusahaan
@@ -234,7 +246,7 @@ export function CashBankManager({ accounts, transactions, canManage }: Props) {
             </button>
           </div>
         )}
-      </div>
+      </PageHeader>
 
       {/* KPI */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -344,76 +356,85 @@ export function CashBankManager({ accounts, transactions, canManage }: Props) {
             Belum ada mutasi kas atau bank.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-200 bg-zinc-50 font-semibold text-zinc-600">
-                <tr>
-                  <th className="px-4 py-3">Tanggal</th>
-                  <th className="px-4 py-3">Rekening</th>
-                  <th className="px-4 py-3">Kategori</th>
-                  <th className="px-4 py-3">Keterangan</th>
-                  <th className="px-4 py-3 text-right">Nominal</th>
-                  {canManage && <th className="px-4 py-3 text-right">Aksi</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {filteredTx.map((t) => (
-                  <tr key={t.id} className="hover:bg-zinc-50/70">
-                    <td className="whitespace-nowrap px-4 py-3 text-zinc-700">
-                      {formatDateID(t.txDate)}
-                    </td>
-                    <td className="px-4 py-3 font-medium text-zinc-900">
-                      {t.accountName}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="rounded bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-700">
-                        {CATEGORY_LABELS[t.category] || t.category}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-zinc-700">
-                      <div>{t.description}</div>
-                      {t.referenceNo && (
-                        <div className="font-mono text-[10px] text-zinc-400">
-                          Ref: {t.referenceNo}
-                        </div>
+          <SpreadsheetTable
+            rowCount={filteredTx.length}
+            totalCount={transactions.length}
+          >
+            <thead className={SS_THEAD}>
+              <tr>
+                <th className={SS_TH_NUM}>#</th>
+                <th className={SS_TH}>Tanggal</th>
+                <th className={SS_TH}>Rekening</th>
+                <th className={SS_TH}>Kategori</th>
+                <th className={SS_TH}>Keterangan</th>
+                <th className={SS_TH}>Referensi</th>
+                <th className={`${canManage ? SS_TH : SS_TH_LAST} text-right`}>
+                  Nominal
+                </th>
+                {canManage && (
+                  <th className={`${SS_TH_LAST} text-center`}>Aksi</th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredTx.map((t, idx) => (
+                <tr key={t.id} className={SS_TR}>
+                  <td className={SS_TD_NUM}>{idx + 1}</td>
+                  <td className={`${SS_TD} text-zinc-700`}>
+                    {formatDateID(t.txDate)}
+                  </td>
+                  <td className={`${SS_TD} font-medium text-zinc-900`}>
+                    {t.accountName}
+                  </td>
+                  <td className={SS_TD}>
+                    <span className="rounded bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-700">
+                      {CATEGORY_LABELS[t.category] || t.category}
+                    </span>
+                  </td>
+                  <td
+                    className={`${SS_TD} max-w-xs truncate text-zinc-700`}
+                    title={t.description}
+                  >
+                    {t.description}
+                  </td>
+                  <td className={`${SS_TD} font-mono text-zinc-500`}>
+                    {t.referenceNo || "-"}
+                  </td>
+                  <td
+                    className={`${canManage ? SS_TD : SS_TD_LAST} text-right font-mono font-semibold ${
+                      t.txType === "in" ? "text-emerald-700" : "text-red-600"
+                    }`}
+                  >
+                    {t.txType === "in" ? "+" : "-"}
+                    {formatRupiah(t.amount)}
+                  </td>
+                  {canManage && (
+                    <td className={`${SS_TD_LAST} text-center`}>
+                      {t.isReversed ? (
+                        <span className="rounded bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500">
+                          Sudah Dibalik
+                        </span>
+                      ) : (
+                        !t.invoiceId &&
+                        !t.reversalOfId &&
+                        t.category !== "reversal" && (
+                          <button
+                            type="button"
+                            onClick={() => deleteTx(t.id)}
+                            title="Buat Reversal (Pembalik)"
+                            className="inline-flex items-center gap-1 rounded border border-zinc-200 px-2 py-1 text-[10px] font-medium text-zinc-600 hover:bg-red-50 hover:text-red-700"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            Reversal
+                          </button>
+                        )
                       )}
                     </td>
-                    <td
-                      className={`whitespace-nowrap px-4 py-3 text-right font-mono font-semibold ${
-                        t.txType === "in" ? "text-emerald-700" : "text-red-600"
-                      }`}
-                    >
-                      {t.txType === "in" ? "+" : "-"}
-                      {formatRupiah(t.amount)}
-                    </td>
-                    {canManage && (
-                      <td className="px-4 py-3 text-right">
-                        {t.isReversed ? (
-                          <span className="rounded bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500">
-                            Sudah Dibalik
-                          </span>
-                        ) : (
-                          !t.invoiceId &&
-                          !t.reversalOfId &&
-                          t.category !== "reversal" && (
-                            <button
-                              type="button"
-                              onClick={() => deleteTx(t.id)}
-                              title="Buat Reversal (Pembalik)"
-                              className="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-2 py-1 text-[10px] font-medium text-zinc-600 hover:bg-red-50 hover:text-red-700"
-                            >
-                              <RotateCcw className="h-3 w-3" />
-                              Reversal
-                            </button>
-                          )
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </SpreadsheetTable>
         )}
       </div>
 

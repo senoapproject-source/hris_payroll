@@ -15,6 +15,7 @@ import { canSeeSalaryAmounts, isManagerOnlyScope } from "@/lib/rbac";
 import { decryptSensitive, maskSensitive } from "@/lib/crypto";
 import { formatDateID } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
+import { PageHeader } from "@/components/PageHeader";
 import {
   EmployeeDetailManager,
   type ClientWithContracts,
@@ -118,7 +119,7 @@ export default async function EmployeeDetailPage({
       breadcrumb={`Beranda / Karyawan / ${emp.fullName}`}
     >
       <div className="mx-auto max-w-6xl space-y-6">
-        <div>
+        <PageHeader>
           <Link
             href="/karyawan"
             className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900"
@@ -200,7 +201,7 @@ export default async function EmployeeDetailPage({
               )}
             </div>
           </div>
-        </div>
+        </PageHeader>
 
         {/* Fase 13.5: Banner catatan perbaikan dari Finance */}
         {emp.payrollCheckStatus === "revision" && (

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { hasAnyRole, requireSession } from "@/lib/auth";
 import { PayrollVerificationQueue } from "@/components/employees/PayrollVerificationQueue";
+import { PageHeader } from "@/components/PageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export default async function VerifikasiPayrollPage() {
   return (
     <AppShell session={session} breadcrumb="Keuangan / Verifikasi Payroll">
       <div className="mx-auto max-w-6xl space-y-6">
-        <div>
+        <PageHeader>
           <h1 className="text-xl font-bold tracking-tight text-zinc-900">
             Verifikasi Data Payroll Karyawan
           </h1>
@@ -25,7 +26,7 @@ export default async function VerifikasiPayrollPage() {
             PTKP, NPWP, BPJS, dan kesesuaian rate card sebelum karyawan masuk
             persetujuan payroll.
           </p>
-        </div>
+        </PageHeader>
 
         <PayrollVerificationQueue canVerify={canVerify} />
       </div>

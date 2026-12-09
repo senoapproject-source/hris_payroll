@@ -15,6 +15,19 @@ import {
 } from "lucide-react";
 import { daysUntil, formatDateID, formatManagementFee } from "@/lib/format";
 import { formatNpwpInput, formatOfficePhoneInput } from "@/lib/input-format";
+import { PageHeader } from "@/components/PageHeader";
+import {
+  SpreadsheetTable,
+  SS_THEAD,
+  SS_TH_NUM,
+  SS_TH,
+  SS_TH_LAST,
+  SS_TR,
+  SS_TD_NUM,
+  SS_TD,
+  SS_TD_LAST,
+} from "@/components/SpreadsheetTable";
+import { matchesSearch } from "@/lib/search";
 
 export interface ClientListItem {
   id: string;
@@ -90,12 +103,15 @@ export function ClientsManager({
 
   const filtered = initialClients.filter((c) => {
     if (statusFilter !== "all" && c.status !== statusFilter) return false;
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      c.code.toLowerCase().includes(q) ||
-      c.name.toLowerCase().includes(q) ||
-      (c.picName || "").toLowerCase().includes(q)
+    return matchesSearch(
+      search,
+      c.code,
+      c.name,
+      c.npwp,
+      c.picName,
+      c.picEmail,
+      c.picPhone,
+      c.latestContract?.contractNo
     );
   });
 
@@ -213,7 +229,7 @@ export function ClientsManager({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <PageHeader className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-semibold text-zinc-900">Database Client</h1>
           <p className="mt-1 text-sm text-zinc-500">
@@ -230,7 +246,7 @@ export function ClientsManager({
             <span>Tambah Client</span>
           </button>
         )}
-      </div>
+      </PageHeader>
 
       <div className="flex flex-col justify-between gap-3 rounded-xl border border-zinc-200 bg-white p-4 sm:flex-row sm:items-center">
         <div className="flex items-center gap-1 rounded-lg bg-zinc-100 p-1">
@@ -262,8 +278,8 @@ export function ClientsManager({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-        {filtered.length === 0 ? (
+      {filtered.length === 0 ? (
+        <div className="overflow-hidden rounded-xl border border-zinc-300 bg-white">
           <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
             <Building2 className="h-10 w-10 text-zinc-300" />
             <p className="mt-3 text-sm font-medium text-zinc-900">
@@ -273,140 +289,141 @@ export function ClientsManager({
               Tambahkan perusahaan pengguna jasa pertama Anda beserta kontrak kerja samanya.
             </p>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-500">
-                <tr>
-                  <th className="px-4 py-3">Kode</th>
-                  <th className="px-4 py-3">Nama Client</th>
-                  <th className="px-4 py-3">PIC</th>
-                  <th className="px-4 py-3">Penempatan</th>
-                  <th className="px-4 py-3">Kontrak Terakhir</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200">
-                {filtered.map((client) => {
-                  const remDays = client.latestContract
-                    ? daysUntil(client.latestContract.endDate)
-                    : null;
+        </div>
+      ) : (
+        <SpreadsheetTable
+          rowCount={filtered.length}
+          totalCount={initialClients.length}
+        >
+          <thead className={SS_THEAD}>
+            <tr>
+              <th className={SS_TH_NUM}>#</th>
+              <th className={SS_TH}>Kode</th>
+              <th className={SS_TH}>Nama Client</th>
+              <th className={SS_TH}>NPWP</th>
+              <th className={SS_TH}>PIC</th>
+              <th className={SS_TH}>Penempatan</th>
+              <th className={SS_TH}>Kontrak Terakhir</th>
+              <th className={SS_TH}>Status</th>
+              <th className={`${SS_TH_LAST} text-center`}>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((client, idx) => {
+              const remDays = client.latestContract
+                ? daysUntil(client.latestContract.endDate)
+                : null;
 
-                  return (
-                    <tr key={client.id} className="hover:bg-zinc-50/70">
-                      <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs font-semibold text-zinc-700">
-                        {client.code}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <Link
-                          href={`/clients/${client.id}`}
-                          className="font-medium text-zinc-900 hover:underline"
-                        >
-                          {client.name}
-                        </Link>
-                        {client.npwp && (
-                          <div className="text-xs text-zinc-500">
-                            NPWP: {client.npwp}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="text-zinc-900">{client.picName || "-"}</div>
-                        <div className="text-xs text-zinc-500">
-                          {client.picPhone || client.picEmail || ""}
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-zinc-700">
-                        {client.activePlacements} karyawan
-                      </td>
-                      <td className="px-4 py-3.5">
-                        {client.latestContract ? (
-                          <div>
-                            <div className="text-xs font-medium text-zinc-900">
-                              {client.latestContract.contractNo}
-                            </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
-                              <span>
-                                s/d {formatDateID(client.latestContract.endDate)}
-                              </span>
-                              <span>•</span>
-                              <span>
-                                Fee{" "}
-                                {formatManagementFee(
-                                  client.latestContract.feeType,
-                                  client.latestContract.feeValue
-                                )}
-                              </span>
-                              {remDays !== null && remDays < 0 && (
-                                <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700">
-                                  Berakhir
-                                </span>
-                              )}
-                              {remDays !== null && remDays >= 0 && remDays <= 30 && (
-                                <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                                  {remDays} hari lagi
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-zinc-400">
-                            Belum ada kontrak
+              return (
+                <tr key={client.id} className={SS_TR}>
+                  <td className={SS_TD_NUM}>{idx + 1}</td>
+                  <td className={`${SS_TD} font-mono font-semibold text-zinc-700`}>
+                    {client.code}
+                  </td>
+                  <td className={SS_TD}>
+                    <Link
+                      href={`/clients/${client.id}`}
+                      className="font-medium text-zinc-900 hover:text-sky-700 hover:underline"
+                    >
+                      {client.name}
+                    </Link>
+                  </td>
+                  <td className={`${SS_TD} font-mono text-zinc-600`}>
+                    {client.npwp || "-"}
+                  </td>
+                  <td className={SS_TD}>
+                    <span className="text-zinc-900">{client.picName || "-"}</span>
+                    {(client.picPhone || client.picEmail) && (
+                      <span className="ml-1.5 text-[11px] text-zinc-500">
+                        ({client.picPhone || client.picEmail})
+                      </span>
+                    )}
+                  </td>
+                  <td className={`${SS_TD} text-zinc-700`}>
+                    {client.activePlacements} karyawan
+                  </td>
+                  <td className={SS_TD}>
+                    {client.latestContract ? (
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono font-medium text-zinc-900">
+                          {client.latestContract.contractNo}
+                        </span>
+                        <span className="text-zinc-400">•</span>
+                        <span className="text-zinc-600">
+                          s/d {formatDateID(client.latestContract.endDate)}
+                        </span>
+                        <span className="text-zinc-400">•</span>
+                        <span className="text-zinc-600">
+                          Fee{" "}
+                          {formatManagementFee(
+                            client.latestContract.feeType,
+                            client.latestContract.feeValue
+                          )}
+                        </span>
+                        {remDays !== null && remDays < 0 && (
+                          <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700">
+                            Berakhir
                           </span>
                         )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                            client.status === "aktif"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-zinc-100 text-zinc-600"
-                          }`}
-                        >
-                          {client.status === "aktif" ? "Aktif" : "Nonaktif"}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <Link
-                            href={`/clients/${client.id}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+                        {remDays !== null && remDays >= 0 && remDays <= 30 && (
+                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
+                            {remDays} hari lagi
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-zinc-400">Belum ada kontrak</span>
+                    )}
+                  </td>
+                  <td className={SS_TD}>
+                    <span
+                      className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        client.status === "aktif"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-zinc-100 text-zinc-600"
+                      }`}
+                    >
+                      {client.status === "aktif" ? "Aktif" : "Nonaktif"}
+                    </span>
+                  </td>
+                  <td className={`${SS_TD_LAST} text-center`}>
+                    <div className="inline-flex items-center gap-1">
+                      <Link
+                        href={`/clients/${client.id}`}
+                        className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
+                      >
+                        <span>Kontrak</span>
+                        <ChevronRight className="h-3 w-3" />
+                      </Link>
+                      {canEdit && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEdit(client)}
+                            title="Edit client"
+                            className="rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
                           >
-                            <span>Kontrak</span>
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          </Link>
-                          {canEdit && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openEdit(client)}
-                                title="Edit client"
-                                className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(client)}
-                                disabled={deletingId === client.id}
-                                title="Hapus client"
-                                className="rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(client)}
+                            disabled={deletingId === client.id}
+                            title="Hapus client"
+                            className="rounded p-1 text-zinc-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </SpreadsheetTable>
+      )}
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

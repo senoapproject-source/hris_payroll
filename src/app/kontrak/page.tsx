@@ -6,12 +6,21 @@ import { MODULE_ROLES } from "@/lib/rbac";
 import { INTERNAL_HO_CLIENT_CODE } from "@/lib/ho-placement";
 import { daysUntil, formatDateID, formatManagementFee, formatRupiah } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
+import { PageHeader } from "@/components/PageHeader";
 import { QuickContractActions } from "@/components/contracts/QuickContractActions";
 import { VendorAgreementsSection } from "@/components/contracts/VendorAgreementsSection";
 
 export const dynamic = "force-dynamic";
 
-export default async function ContractsMonitorPage() {
+export default async function ContractsMonitorPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const { tab } = await searchParams;
+  const activeTab =
+    tab === "client" || tab === "vendor" ? tab : "karyawan";
+
   const session = await requireSession([...MODULE_ROLES.kontrak]);
   const canEdit = hasAnyRole(session, ["admin", "hr", "marketing", "finance"]);
   const canDeleteVendor = hasAnyRole(session, ["admin", "finance"]);
@@ -91,17 +100,31 @@ export default async function ContractsMonitorPage() {
     );
   }
 
+  const tabBreadcrumb =
+    activeTab === "client"
+      ? "Beranda / Kontrak / Kontrak Client"
+      : activeTab === "vendor"
+        ? "Beranda / Kontrak / Kontrak Vendor"
+        : "Beranda / Kontrak / Kontrak Karyawan";
+
   return (
-    <AppShell session={session} breadcrumb="Beranda / Kontrak">
+    <AppShell session={session} breadcrumb={tabBreadcrumb}>
       <div className="mx-auto max-w-6xl space-y-6">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <PageHeader className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <h1 className="text-2xl font-semibold text-zinc-900">
-              Monitor Kontrak
+              {activeTab === "client"
+                ? "Kontrak Kerja Sama Client"
+                : activeTab === "vendor"
+                  ? "Kontrak & Perjanjian Vendor"
+                  : "Kontrak Kerja Karyawan"}
             </h1>
             <p className="mt-1 text-sm text-zinc-500">
-              Daftar kontrak kerja karyawan (PKWT/PKWTT) dan kontrak kerja sama
-              client diurutkan dari tanggal berakhir terdekat.
+              {activeTab === "client"
+                ? "Daftar kontrak kerja sama client diurutkan dari tanggal berakhir terdekat."
+                : activeTab === "vendor"
+                  ? "Daftar perjanjian vendor dan mitra pendukung perusahaan."
+                  : "Daftar kontrak kerja karyawan (PKWT/PKWTT) diurutkan dari tanggal berakhir terdekat."}
             </p>
           </div>
           <QuickContractActions
@@ -117,166 +140,232 @@ export default async function ContractsMonitorPage() {
               name: c.name,
             }))}
           />
-        </div>
+        </PageHeader>
 
         {/* Kontrak Karyawan */}
-        <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-          <div className="flex items-center justify-between border-b border-zinc-200 px-6 py-4">
-            <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-zinc-500" />
-              <h2 className="text-base font-semibold text-zinc-900">
-                Kontrak Kerja Karyawan ({employeeContracts.length})
-              </h2>
+        {activeTab === "karyawan" && (
+          <div className="overflow-hidden rounded-xl border border-zinc-300 bg-white shadow-2xs">
+            <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <FileText className="h-4 w-4 text-zinc-500" />
+                <h2 className="text-sm font-semibold text-zinc-900">
+                  Kontrak Kerja Karyawan ({employeeContracts.length})
+                </h2>
+              </div>
             </div>
-          </div>
-          {employeeContracts.length === 0 ? (
-            <div className="px-6 py-10 text-center text-xs text-zinc-500">
-              Belum ada kontrak kerja karyawan.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-500">
-                  <tr>
-                    <th className="px-6 py-3">Karyawan</th>
-                    <th className="px-4 py-3">No. Kontrak</th>
-                    <th className="px-4 py-3">Jenis</th>
-                    <th className="px-4 py-3">Periode</th>
-                    <th className="px-6 py-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-200">
-                  {employeeContracts.map((ct) => (
-                    <tr key={ct.id.toString()} className="hover:bg-zinc-50/70">
-                      <td className="px-6 py-3.5">
-                        <Link
-                          href={`/karyawan/${ct.employee.id.toString()}`}
-                          className="font-medium text-zinc-900 hover:underline"
+            {employeeContracts.length === 0 ? (
+              <div className="px-6 py-10 text-center text-xs text-zinc-500">
+                Belum ada kontrak kerja karyawan.
+              </div>
+            ) : (
+              <>
+                <div className="max-h-[70vh] overflow-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead className="sticky top-0 z-10 bg-zinc-100 text-[11px] font-semibold uppercase tracking-wide text-zinc-600">
+                      <tr>
+                        <th className="sticky left-0 z-20 w-10 border-b border-r border-zinc-300 bg-zinc-100 px-2 py-2.5 text-center font-mono text-zinc-400">
+                          #
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5">
+                          NIK
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5">
+                          Karyawan
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5">
+                          No. Kontrak
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5">
+                          Jenis
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5">
+                          Periode
+                        </th>
+                        <th className="whitespace-nowrap border-b border-zinc-300 px-3 py-2.5">
+                          Status
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {employeeContracts.map((ct, idx) => (
+                        <tr
+                          key={ct.id.toString()}
+                          className="group odd:bg-white even:bg-zinc-50/50 hover:bg-sky-50/60"
                         >
-                          {ct.employee.fullName}
-                        </Link>
-                        <div className="font-mono text-xs text-zinc-500">
-                          {ct.employee.nik}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-xs text-zinc-700">
-                        {ct.contractNo}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs font-semibold text-zinc-700">
-                        {ct.contractType}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs text-zinc-700">
-                        {formatDateID(ct.startDate)} —{" "}
-                        {ct.contractType === "PKWTT"
-                          ? "Tetap"
-                          : formatDateID(ct.endDate)}
-                      </td>
-                      <td className="whitespace-nowrap px-6 py-3.5">
-                        {renderStatusBadge(
-                          ct.endDate,
-                          ct.contractType === "PKWTT"
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                          <td className="sticky left-0 z-10 border-b border-r border-zinc-200 bg-zinc-50 px-2 py-2 text-center font-mono text-[11px] text-zinc-400 select-none group-hover:bg-sky-50">
+                            {idx + 1}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2 font-mono font-semibold text-zinc-700">
+                            {ct.employee.nik}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2">
+                            <Link
+                              href={`/karyawan/${ct.employee.id.toString()}`}
+                              className="font-medium text-zinc-900 hover:text-sky-700 hover:underline"
+                            >
+                              {ct.employee.fullName}
+                            </Link>
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2 font-mono text-zinc-700">
+                            {ct.contractNo}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2 font-semibold text-zinc-700">
+                            {ct.contractType}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2 text-zinc-700">
+                            {formatDateID(ct.startDate)} —{" "}
+                            {ct.contractType === "PKWTT"
+                              ? "Tetap"
+                              : formatDateID(ct.endDate)}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-zinc-200 px-3 py-2">
+                            {renderStatusBadge(
+                              ct.endDate,
+                              ct.contractType === "PKWTT"
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex items-center justify-between border-t border-zinc-200 bg-zinc-50 px-4 py-2 text-[11px] text-zinc-500">
+                  <span>Menampilkan {employeeContracts.length} baris</span>
+                  <span>Geser horizontal untuk melihat seluruh kolom</span>
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Kontrak Client */}
-        <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-          <div className="flex items-center justify-between border-b border-zinc-200 px-6 py-4">
-            <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-zinc-500" />
-              <h2 className="text-base font-semibold text-zinc-900">
-                Kontrak Kerja Sama Client ({clientContracts.length})
-              </h2>
+        {activeTab === "client" && (
+          <div className="overflow-hidden rounded-xl border border-zinc-300 bg-white shadow-2xs">
+            <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <FileText className="h-4 w-4 text-zinc-500" />
+                <h2 className="text-sm font-semibold text-zinc-900">
+                  Kontrak Kerja Sama Client ({clientContracts.length})
+                </h2>
+              </div>
             </div>
-          </div>
-          {clientContracts.length === 0 ? (
-            <div className="px-6 py-10 text-center text-xs text-zinc-500">
-              Belum ada kontrak kerja sama client.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-500">
-                  <tr>
-                    <th className="px-6 py-3">Client</th>
-                    <th className="px-4 py-3">No. Kontrak &amp; Jenis</th>
-                    <th className="px-4 py-3 text-right">Nilai &amp; Kuota</th>
-                    <th className="px-4 py-3">Skema Penagihan</th>
-                    <th className="px-4 py-3">Periode</th>
-                    <th className="px-6 py-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-200">
-                  {clientContracts.map((ct) => (
-                    <tr key={ct.id.toString()} className="hover:bg-zinc-50/70">
-                      <td className="px-6 py-3.5">
-                        <Link
-                          href={`/clients/${ct.client.id.toString()}`}
-                          className="font-medium text-zinc-900 hover:underline"
+            {clientContracts.length === 0 ? (
+              <div className="px-6 py-10 text-center text-xs text-zinc-500">
+                Belum ada kontrak kerja sama client.
+              </div>
+            ) : (
+              <>
+                <div className="max-h-[70vh] overflow-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead className="sticky top-0 z-10 bg-zinc-100 text-[11px] font-semibold uppercase tracking-wide text-zinc-600">
+                      <tr>
+                        <th className="sticky left-0 z-20 w-10 border-b border-r border-zinc-300 bg-zinc-100 px-2 py-2.5 text-center font-mono text-zinc-400">
+                          #
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5">
+                          Kode
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5">
+                          Client
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5">
+                          No. Kontrak
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5">
+                          Jenis
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5 text-right">
+                          Nilai Kontrak
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5 text-right">
+                          Kuota
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5">
+                          Skema Penagihan
+                        </th>
+                        <th className="whitespace-nowrap border-b border-r border-zinc-300 px-3 py-2.5">
+                          Periode
+                        </th>
+                        <th className="whitespace-nowrap border-b border-zinc-300 px-3 py-2.5">
+                          Status
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {clientContracts.map((ct, idx) => (
+                        <tr
+                          key={ct.id.toString()}
+                          className="group odd:bg-white even:bg-zinc-50/50 hover:bg-sky-50/60"
                         >
-                          {ct.client.name}
-                        </Link>
-                        <div className="font-mono text-xs text-zinc-500">
-                          {ct.client.code}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="font-mono text-xs text-zinc-800">
-                          {ct.contractNo}
-                        </div>
-                        <div className="text-[11px] text-zinc-500">
-                          {ct.docType.replaceAll("_", " ")}
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                        <div className="font-mono text-xs font-medium text-zinc-900">
-                          {ct.contractValue ? formatRupiah(ct.contractValue) : "-"}
-                        </div>
-                        <div className="text-[11px] text-zinc-500">
-                          {ct.headcountQuota ? `${ct.headcountQuota} personil` : "-"}
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs font-medium text-zinc-900">
-                        {formatManagementFee(ct.feeType, ct.feeValue)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs text-zinc-700">
-                        {formatDateID(ct.startDate)} —{" "}
-                        {formatDateID(ct.endDate)}
-                      </td>
-                      <td className="whitespace-nowrap px-6 py-3.5">
-                        {renderStatusBadge(ct.endDate)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                          <td className="sticky left-0 z-10 border-b border-r border-zinc-200 bg-zinc-50 px-2 py-2 text-center font-mono text-[11px] text-zinc-400 select-none group-hover:bg-sky-50">
+                            {idx + 1}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2 font-mono font-semibold text-zinc-700">
+                            {ct.client.code}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2">
+                            <Link
+                              href={`/clients/${ct.client.id.toString()}`}
+                              className="font-medium text-zinc-900 hover:text-sky-700 hover:underline"
+                            >
+                              {ct.client.name}
+                            </Link>
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2 font-mono text-zinc-800">
+                            {ct.contractNo}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2 text-zinc-600">
+                            {ct.docType.replaceAll("_", " ")}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2 text-right font-mono font-medium text-zinc-900">
+                            {ct.contractValue ? formatRupiah(ct.contractValue) : "-"}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2 text-right text-zinc-600">
+                            {ct.headcountQuota ? `${ct.headcountQuota} personil` : "-"}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2 font-medium text-zinc-900">
+                            {formatManagementFee(ct.feeType, ct.feeValue)}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-r border-zinc-200 px-3 py-2 text-zinc-700">
+                            {formatDateID(ct.startDate)} —{" "}
+                            {formatDateID(ct.endDate)}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-zinc-200 px-3 py-2">
+                            {renderStatusBadge(ct.endDate)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex items-center justify-between border-t border-zinc-200 bg-zinc-50 px-4 py-2 text-[11px] text-zinc-500">
+                  <span>Menampilkan {clientContracts.length} baris</span>
+                  <span>Geser horizontal untuk melihat seluruh kolom</span>
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Perjanjian Vendor & Pendukung */}
-        <VendorAgreementsSection
-          agreements={vendorAgreements.map((v) => ({
-            id: v.id.toString(),
-            agreementNo: v.agreementNo,
-            category: v.category,
-            vendorName: v.vendorName,
-            title: v.title,
-            startDate: v.startDate.toISOString(),
-            endDate: v.endDate ? v.endDate.toISOString() : null,
-            contractValue: v.contractValue !== null ? v.contractValue.toString() : null,
-            status: v.status,
-            notes: v.notes,
-          }))}
-          canEdit={canEdit}
-          canDelete={canDeleteVendor}
-        />
+        {activeTab === "vendor" && (
+          <VendorAgreementsSection
+            agreements={vendorAgreements.map((v) => ({
+              id: v.id.toString(),
+              agreementNo: v.agreementNo,
+              category: v.category,
+              vendorName: v.vendorName,
+              title: v.title,
+              startDate: v.startDate.toISOString(),
+              endDate: v.endDate ? v.endDate.toISOString() : null,
+              contractValue: v.contractValue !== null ? v.contractValue.toString() : null,
+              status: v.status,
+              notes: v.notes,
+            }))}
+            canEdit={canEdit}
+            canDelete={canDeleteVendor}
+          />
+        )}
       </div>
     </AppShell>
   );

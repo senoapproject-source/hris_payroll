@@ -23,6 +23,9 @@ Gabungan dari: (1) review internal sistem, (2) file `enhancement_HRIS_&_Payroll.
 | **12** | Lisensi & distribusi | 🟢 Rendah | Rencana penjualan aplikasi |
 | **13** | Verifikasi payroll karyawan (HR → Finance) | 🔴 Kritis | Gaji awal, rekening, PTKP, BPJS dari HR langsung aktif tanpa dicek Finance |
 | **14** | Perapian hak akses role & visibilitas menu (RBAC) | 🔴 Kritis | Menu keuangan/gaji masih terlihat oleh Manajer & beberapa URL/API belum ber-guard role |
+| **15** | Sistem tema Software & Web (netral, tokenized, per-user) | 🟠 Tinggi | Aplikasi lisensi perlu tampilan netral (terang/gelap), pilihan gaya Software & Web per pengguna, responsif lintas OS & browser |
+| **16** | Perbaikan mode gelap, konsistensi tema aplikasi, & pencegahan regresi | 🔴 Kritis | Sisa kelas warna terang tetap (`odd:bg-white`, `bg-amber-50`, dll.), sidebar harus tetap jadi navigasi utama di kedua tema, dan guard otomatis kontras/lint |
+| **17** | Pembeda visual Tema Web vs Software, hapus duplikasi info user, & ringkas teks bantuan | 🟠 Tinggi | Tema Web harus terasa seperti SaaS modern (sidebar melayang 16px, kartu ringkasan, tabel tanpa garis vertikal + avatar + pill), hilangkan info Administrator ganda & teks penjelasan berlebih di semua menu |
 
 ---
 
@@ -381,6 +384,114 @@ flowchart LR
 
 ---
 
+## Fase 15 — Sistem Tema Software & Web (Netral, Tokenized, Per-User) 🟠
+
+**Latar belakang & tujuan:**
+Aplikasi dijual dengan lisensi sehingga tampilannya harus **netral** (abu-abu dan hitam putih, tanpa warna brand, datar tanpa gradien/bayangan tebal/blur/glow), mendukung **dua gaya tampilan** (**Software** & **Web**) serta **mode Terang / Gelap / Ikuti sistem**, disimpan **per pengguna di server**, dan berjalan konsisten di semua browser (termasuk Chrome, Edge, Firefox, Safari, Samsung Internet, Opera, Brave, Vivaldi) dan OS (Windows, macOS, Linux, Android, iOS, iPadOS) tanpa kedipan saat muat awal.
+
+### Prinsip Visual & Palet Netral
+- **Netral & datar**: tanpa warna brand, tanpa gradien, tanpa bayangan tebal, tanpa blur/glow; pemisahan area memakai pembatas tipis `1px` dan lapisan permukaan.
+- **Tipografi**: dua ketebalan huruf (`400` dan `500`), kontras minimal `4.5:1` di mode terang & gelap, ukuran `rem`/`clamp`, font sistem native OS.
+- **Palet**:
+  - **Terang**: `surface-base #F5F5F5`, `surface-raised #FFFFFF`, `surface-sunken #EBEBEB`, `text-primary #171717`, `text-secondary #525252`, `border-default #E5E5E5`, `action-primary #171717` (teks `#FFFFFF`).
+  - **Gelap**: `surface-base #0A0A0A`, `surface-raised #141414`, `surface-sunken #1C1C1C`, `text-primary #FAFAFA`, `text-secondary #A3A3A3`, `border-default #262626`, `action-primary #FAFAFA` (teks `#0A0A0A`).
+  - **Error validasi**: `#B91C1C` (terang) / `#F87171` (gelap) — khusus pesan error validasi; status lain dibedakan lewat ikon & teks.
+
+### Skala & Kepadatan Dua Tema
+
+| Aspek | Tema Software (Default) | Tema Web |
+| :--- | :--- | :--- |
+| Tinggi baris tabel | `34px` desktop, `44px` sentuh | `48px` |
+| Ukuran teks isi | `13px` (`0.8125rem`) | `15px` (`0.9375rem`) |
+| Tinggi header aplikasi | `44px` (`2.75rem`) | `64px` (`4rem`) |
+| Radius kontrol | `6px` (`0.375rem`) | `10px` (`0.625rem`) |
+| Padding kartu | `12px` (`0.75rem`) | `20px` (`1.25rem`) |
+| Lebar konten | Penuh (`100%`) | Maks `1200px`, rata tengah |
+| Judul halaman | `18px` (`clamp`) | `28px` (`clamp`) |
+| Navigasi utama | Sidebar lipat-ikon di desktop, bottom nav + drawer di HP | Header horizontal di desktop, bottom nav + drawer di HP |
+| Tabel layar sempit | Daftar kartu (3 kolom utama) | Daftar kartu (3 kolom utama) |
+
+### 15.1 Token Primitif, Semantik, & Komponen (`globals.css`)
+- [x] Definisikan token primitif (`--neutral-50`..`--neutral-950`, `--red-700`, `--red-400`), semantik (`--surface-base`, `--surface-raised`, `--surface-sunken`, `--text-primary`, `--text-secondary`, `--border-default`, `--action-primary`, `--action-primary-text`, `--status-error`, `--focus-ring`), dan komponen (`--table-row-height`, `--text-body`, `--header-height`, `--control-radius`, `--card-padding`, `--content-max-width`, `--page-title-size`, `--icon-size`).
+- [x] Pasang transisi antar tema maksimal `150ms`, hormati `prefers-reduced-motion`, fokus keyboard cincin `2px` netral kontras tinggi, `env(safe-area-inset-*)`, dan container query (`@container`) dengan fallback browser lama.
+- [x] Dokumentasikan token di `docs/04-THEME-TOKENS.md`.
+
+### 15.2 Penyimpanan Preferensi Tema Per Pengguna (DB + API + No-Flash)
+- [x] Tambah kolom preferensi di tabel `users` (`themeStyle`: `software`|`web` default `software`, `themeMode`: `light`|`dark`|`system` default `system`, `themeLocked`: `boolean` default `false`).
+- [x] Endpoint `GET/PATCH /api/user/theme` untuk membaca & menyimpan preferensi per pengguna (bukan per role/perusahaan).
+- [x] Script inline *no-flash* di `<head>` (`src/app/layout.tsx`) yang memasang `data-theme`, `data-mode`, dan `<meta name="theme-color">` sebelum render pertama dari cache `localStorage`, lalu sinkron dengan nilai server saat terautentikasi (pengguna belum login memakai default sistem).
+
+### 15.3 Komponen Dasar UI & Menu Pengaturan Tema di Menu User
+- [x] Buat komponen dasar tokenized (`src/components/ui/primitives.tsx`): Tombol, Input (`inputmode="numeric"` / native date), Badge (ikon + teks), Tabel (responsif container-query ke kartu 3 kolom), Kartu, Navigasi, Drawer, dan Dialog.
+- [x] Buat panel/dialog **Pengaturan Tampilan** di menu user dengan pilihan **Tema (Software / Web)**, **Mode (Terang / Gelap / Ikuti sistem)**, **Kunci tema**, serta **pratinjau langsung sebelum disimpan** (batal mengembalikan tampilan sebelumnya).
+
+### 15.4 Refactor Shell, Navigasi Software & Web, serta Adaptasi HP/Tablet
+- [x] Refactor `AppShell`, `AppShellClient`, `AppSidebar`, dan `PageHeader` sepenuhnya memakai token CSS (tanpa warna hardcoded, tanpa blur/bayangan tebal/gradien).
+- [x] Implementasi navigasi **Tema Software** (sidebar lipat ke ikon di desktop) dan **Tema Web** (header horizontal dengan dropdown menu di desktop, lebar konten maks `1200px` rata tengah).
+- [x] Implementasi **Navigasi Bawah HP (`< 640px`)** maksimal 5 item (4 menu utama + tombol drawer "Lainnya"), kontrol sentuh minimal `44×44px`, dan safe-area inset untuk notch/home indicator.
+
+### 15.5 Verifikasi & Test
+- [x] Unit test logika resolusi tema, mode, kunci tema, dan validasi payload API.
+- [x] Typecheck (`tsc --noEmit`), migrasi DB, dan pengecekan lintas kombinasi tema (Software/Web × Terang/Gelap).
+
+---
+
+## Fase 16 — Perbaikan Mode Gelap, Konsistensi Tema Aplikasi, & Pencegahan Regresi 🔴
+
+**Latar belakang (hasil audit screenshot mode gelap & tema web):**
+- Beberapa baris tabel masih memakai `odd:bg-white`, `even:bg-zinc-50/50`, `hover:bg-sky-50/60`, dan badge pastel (`bg-amber-50`, `bg-red-50`, `bg-emerald-50`) sehingga teks tidak terbaca di mode gelap.
+- Bentrok utilitas `text-[var(--text-body)]` dengan warna teks di Tailwind v4 menyebabkan item aktif sidebar kehilangan kontras teks.
+- Navigasi horizontal atas di Tema Web terasa seperti company profile; **sidebar tetap harus menjadi navigasi utama di kedua tema (Software dan Web)**, dengan area kerja penuh dan hierarki visual aplikasi SaaS modern.
+- Halaman `Database Karyawan` masih memiliki judul besar + deskripsi + kartu filter berbingkai + container sempit `max-w-6xl mx-auto`, serta header sticky tabel bertabrakan `z-index` dengan nomor baris.
+
+### 16.1 Fondasi Token & State (Terang & Gelap)
+- [x] Tambah token `--on-action-primary`, `--surface-selected`, `--surface-row-alt`, dan utility class semantik eksplisit (`.text-body`, `.text-on-action-primary`) agar tidak bentrok dengan Tailwind v4.
+- [x] Pastikan semua pasangan token teks & latar lolos kontras minimal `4.5:1` di kedua mode.
+
+### 16.2 Perbaikan Komponen Dasar, Sidebar, & Shell (Software & Web)
+- [x] Pertahankan **sidebar sebagai navigasi utama** di tema **Software** maupun **Web** (hapus navigasi horizontal bar atas).
+- [x] Perbaiki item aktif sidebar agar memakai pasangan `--action-primary` + `--on-action-primary` (terbaca jelas di terang & gelap).
+- [x] Hilangkan container sempit berpusat gaya company profile; area kerja penuh dengan perbedaan kepadatan/ritme antara tema Software (padat, toolbar ringkas) dan Web (lega, SaaS modern).
+
+### 16.3 Perbaikan `SpreadsheetTable` & Halaman Utama
+- [x] Ganti seluruh warna hardcoded di `SpreadsheetTable.tsx` & `EmployeesManager.tsx` (baris putih, hover `sky-50`, sticky `z-index`, badge status `Berakhir` / `Belum lengkap`, teks kosong `Penempatan`/`Jabatan`).
+- [x] Hapus judul besar/deskripsi panjang & kartu filter berbingkai di atas tabel `Database Karyawan`; jadikan toolbar filter & pencarian langsung di atas tabel.
+- [x] Terapkan container query & prioritas kolom agar kolom `Cek Payroll` dan `Kontrak Berakhir` tidak terpotong di tepi kanan.
+- [x] Perbarui halaman utama (`Ringkasan`, `Database Karyawan`, `Detail Karyawan`, `Payroll`, `Billing`, `Kasbon`) agar konsisten di mode terang & gelap tanpa `bg-white`/`odd:bg-white` yang memecah mode gelap.
+
+### 16.4 Pencegahan Regresi (Kontras WCAG + Lint Warna)
+- [x] Tes otomatis pemeriksaan kontras WCAG (`>= 4.5:1`) untuk seluruh pasangan token teks & latar di mode terang dan gelap.
+- [x] Skrip lint pencegahan regresi (`npm run check:theme`) untuk melarang nilai warna langsung (hex/rgb/hsl) dan kelas warna tetap (`bg-white`, `text-black`, `text-gray-500`) pada komponen & halaman yang sudah dimigrasi.
+
+---
+
+## Fase 17 — Pembeda Visual Tema Web vs Software, Hapus Duplikasi User, & Ringkas Teks Bantuan 🟠
+
+**Latar belakang:**
+- Tema Web sebelumnya terlalu mirip dengan Tema Software (hanya beda sedikit ukuran), sehingga pengguna tidak merasakan dua gaya tampilan yang benar-benar berbeda.
+- Informasi profil pengguna (**Administrator**) tampil ganda di pojok kanan atas header, pojok kiri bawah sidebar, dan status bar kanan bawah.
+- Teks penjelasan/deskripsi panjang di dialog pengaturan dan di bawah judul halaman pada berbagai menu membuat antarmuka terasa berisik.
+
+### 17.1 Token Khusus Tema Web (`globals.css`)
+- [x] Tambah token pembeda Tema Web: radius besar (`--card-radius: 1rem` / `16px`, `--control-radius: 0.75rem` / `12px`), padding konten `32px` desktop / `16px` HP, lebar konten maks `1440px`, baris tabel `56px–64px`, teks isi `15px`, judul halaman `28px`, serta warna latar canvas lembut dengan kartu terangkat (`--surface-raised`).
+- [x] Pertahankan Tema Software tetap padat (`34px` baris, `13px` teks, `6px` radius, garis grid penuh, sidebar menempel tepi kiri).
+
+### 17.2 Layout & Sidebar Melayang Tema Web + Hapus Duplikasi Info User
+- [x] Di **Tema Web**: sidebar melayang dengan sudut `16px` dan jarak `12px` dari tepi menggunakan `--surface-raised`.
+- [x] Hapus duplikasi profil **Administrator** di bawah sidebar dan di status bar kanan bawah; pusatkan menu pengguna di **satu tempat saja** (pojok kanan atas header).
+
+### 17.3 Komponen Khusus Tema Web (`SpreadsheetTable` & `Database Karyawan`)
+- [x] Di **Tema Web**: tampilkan **4 kartu ringkasan** (angka `32px` weight `500`, sudut `16px`) di atas tabel `Database Karyawan` (tidak tampil di Tema Software).
+- [x] Di **Tema Web**: tabel tanpa garis vertikal (hanya pembatas horizontal), header `13px` normal-case (bukan huruf kapital), kolom Nama dengan avatar inisial `32px` + NIK di bawahnya, status berbentuk **pill dengan titik status + label**, serta tombol `Detail` dengan ikon panah (ikon edit/hapus tampil saat hover di desktop, selalu terlihat di HP).
+
+### 17.4 Hilangkan Teks Keterangan Berlebih di Semua Menu
+- [x] Hapus teks penjelasan berlebih di dialog **Pengaturan Tampilan** (`ThemeSettingsDialog.tsx`) dan teks bantuan/deskripsi berulang di header halaman semua menu serta footer tabel.
+
+### 17.5 Verifikasi
+- [x] `npm run check:theme` (lint token + kontras WCAG ≥ 4.5:1), unit test, dan `tsc --noEmit`.
+
+---
+
 ## Urutan Eksekusi yang Disarankan
 
 1. **Sprint A (mendesak, sekarang Desember):**
@@ -392,6 +503,9 @@ flowchart LR
 6. **Sprint F:** GL/jurnal otomatis, AR/AP, laporan keuangan, ekspor Accurate.
 7. **Sprint G:** Background job, test lengkap, CI, backup/monitoring, lisensi.
 8. **Sprint H (selesai):** Fase 13 — verifikasi payroll karyawan HR → Finance + tutup celah ubah gaji langsung.
-9. **Sprint I (disarankan berikutnya):** Fase 14 — perapian hak akses role, visibilitas menu per divisi, scoping data Manajer, dan penutupan celah guard URL/API.
+9. **Sprint I (selesai):** Fase 14 — perapian hak akses role, visibilitas menu per divisi, scoping data Manajer, dan penutupan celah guard URL/API.
+10. **Sprint J (selesai):** Fase 15 — sistem tema Software & Web (netral, datar, tokenized, preferensi per-user di server, no-flash, responsif lintas browser & OS).
+11. **Sprint K (selesai):** Fase 16 — perbaikan mode gelap menyeluruh, sidebar sebagai navigasi utama di kedua tema, perapian Database Karyawan & halaman utama, serta tes kontras WCAG + lint pencegahan regresi.
+12. **Sprint L (selesai):** Fase 17 — pembeda visual tegas Tema Web (SaaS modern: sidebar melayang 16px, kartu ringkasan, tabel avatar tanpa garis vertikal, pill status) vs Tema Software, hapus duplikasi info user, dan bersihkan teks penjelasan berlebih di semua menu.
 
 > Setiap sprint diakhiri: **typecheck + test + migrasi Neon + review alur bisnis** sebelum lanjut.

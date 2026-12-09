@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, FormEvent } from "react";
+import { useState, useEffect, FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Plus,
   Shield,
@@ -22,6 +22,18 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { formatDateID } from "@/lib/format";
+import { PageHeader } from "@/components/PageHeader";
+import {
+  SpreadsheetTable,
+  SS_THEAD,
+  SS_TH_NUM,
+  SS_TH,
+  SS_TH_LAST,
+  SS_TR,
+  SS_TD_NUM,
+  SS_TD,
+  SS_TD_LAST,
+} from "@/components/SpreadsheetTable";
 import type { NumberingConfig, NumberingKey } from "@/lib/numbering";
 import type { CompanyProfile } from "@/lib/company";
 import { WilayahSelector } from "@/components/common/WilayahSelector";
@@ -145,6 +157,8 @@ export function SettingsManager({
   userRoles = [],
 }: SettingsManagerProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get("tab") as SettingsTab | null;
   const effectiveRoles =
     userRoles.length > 0 ? userRoles : isAdmin ? ["admin"] : [];
   const defaultTab: SettingsTab = canAccessSettingsTab(effectiveRoles, "company")
@@ -154,7 +168,17 @@ export function SettingsManager({
       : canAccessSettingsTab(effectiveRoles, "numbering")
         ? "numbering"
         : "company";
-  const [activeTab, setActiveTab] = useState<SettingsTab>(defaultTab);
+  const resolvedTab: SettingsTab =
+    urlTab &&
+    ["company", "numbering", "rules", "users", "audit"].includes(urlTab) &&
+    canAccessSettingsTab(effectiveRoles, urlTab)
+      ? urlTab
+      : defaultTab;
+  const [activeTab, setActiveTab] = useState<SettingsTab>(resolvedTab);
+
+  useEffect(() => {
+    setActiveTab(resolvedTab);
+  }, [resolvedTab]);
 
   const [savedCompany, setSavedCompany] = useState<CompanyProfile>(
     initialCompanyProfile
@@ -496,73 +520,21 @@ export function SettingsManager({
     canAccessSettingsTab(effectiveRoles, item.key)
   );
 
+  const activeSubMenu = subMenus.find((m) => m.key === activeTab);
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-zinc-900">Pengaturan</h1>
+      <PageHeader>
+        <h1 className="text-2xl font-semibold text-zinc-900">
+          {activeSubMenu ? `Pengaturan — ${activeSubMenu.label}` : "Pengaturan"}
+        </h1>
         <p className="mt-1 text-sm text-zinc-500">
-          Pilih kategori pengaturan di sebelah kiri untuk mengelola konfigurasi sistem.
+          {activeSubMenu?.desc ||
+            "Kelola konfigurasi sistem melalui sub-menu Pengaturan di sebelah kiri."}
         </p>
-      </div>
+      </PageHeader>
 
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        {/* Sub-menu Pengaturan */}
-        <aside className="w-full shrink-0 rounded-xl border border-zinc-200 bg-white p-2 lg:w-64">
-          <nav className="space-y-1">
-            {subMenus.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setActiveTab(item.key)}
-                  className={`flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition ${
-                    isActive
-                      ? "bg-zinc-900 text-white"
-                      : "text-zinc-700 hover:bg-zinc-100"
-                  }`}
-                >
-                  <Icon
-                    className={`mt-0.5 h-4 w-4 shrink-0 ${
-                      isActive ? "text-white" : "text-zinc-400"
-                    }`}
-                  />
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium">{item.label}</div>
-                    <div
-                      className={`text-xs ${
-                        isActive ? "text-zinc-300" : "text-zinc-500"
-                      }`}
-                    >
-                      {item.desc}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </nav>
-
-          {isAdmin && (
-            <div className="mt-3 border-t border-zinc-200 pt-3">
-              <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                Akan Datang
-              </div>
-              <div className="space-y-1">
-                <div className="flex items-center justify-between rounded-lg px-3 py-2 text-xs text-zinc-400">
-                  <span className="flex items-center gap-2">
-                    <KeyRound className="h-3.5 w-3.5" />
-                    <span>Lisensi Aplikasi</span>
-                  </span>
-                  <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px]">
-                    Fase 4
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
-        </aside>
-
+      <div className="min-w-0">
         {/* Konten Sub-menu Aktif */}
         <div className="min-w-0 flex-1">
           {activeTab === "company" && (
@@ -1144,133 +1116,128 @@ export function SettingsManager({
                 </div>
               )}
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-500">
-                    <tr>
-                      <th className="px-6 py-3">Nama</th>
-                      <th className="px-4 py-3">Email</th>
-                      <th className="px-4 py-3">Role</th>
-                      <th className="px-4 py-3">Login Terakhir</th>
-                      <th className="px-4 py-3">Status</th>
-                      {isAdmin && <th className="px-6 py-3 text-right">Aksi</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-200">
-                    {users.map((u) => {
-                      const isSelf = u.id === currentUserId;
-                      return (
-                        <tr key={u.id}>
-                          <td className="px-6 py-3.5">
-                            <div className="font-medium text-zinc-900">
-                              {u.name}
-                            </div>
-                            {u.employeeNik ? (
-                              <div className="font-mono text-[11px] text-zinc-500">
-                                {u.employeeNik}
-                              </div>
-                            ) : (
-                              <div className="text-[11px] text-zinc-400">
-                                Akun Sistem
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 text-zinc-700">{u.email}</td>
-                          <td className="px-4 py-3.5">
-                            {isAdmin && !isSelf ? (
-                              <select
-                                value={u.roles[0] || "karyawan"}
-                                disabled={updatingUserId === u.id}
-                                onChange={(e) =>
-                                  handleUpdateUserAccess(u.id, {
-                                    roleCode: e.target.value,
-                                  })
-                                }
-                                className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none disabled:opacity-50"
-                              >
-                                {ROLE_OPTIONS.map((ro) => (
-                                  <option key={ro.code} value={ro.code}>
-                                    {ro.label}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <div className="flex flex-wrap gap-1">
-                                {u.roles.map((r) => (
-                                  <span
-                                    key={r}
-                                    className="rounded bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-zinc-700"
-                                  >
-                                    {r}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5 text-xs text-zinc-500">
-                            {u.lastLoginAt
-                              ? formatDateID(u.lastLoginAt)
-                              : "Belum pernah"}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                u.isActive
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : "bg-zinc-100 text-zinc-600"
-                              }`}
+              <SpreadsheetTable rowCount={users.length}>
+                <thead className={SS_THEAD}>
+                  <tr>
+                    <th className={SS_TH_NUM}>#</th>
+                    <th className={SS_TH}>NIK / Tipe</th>
+                    <th className={SS_TH}>Nama</th>
+                    <th className={SS_TH}>Email</th>
+                    <th className={SS_TH}>Role</th>
+                    <th className={SS_TH}>Login Terakhir</th>
+                    <th className={isAdmin ? SS_TH : SS_TH_LAST}>Status</th>
+                    {isAdmin && (
+                      <th className={`${SS_TH_LAST} text-center`}>Aksi</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map((u, idx) => {
+                    const isSelf = u.id === currentUserId;
+                    return (
+                      <tr key={u.id} className={SS_TR}>
+                        <td className={SS_TD_NUM}>{idx + 1}</td>
+                        <td className={`${SS_TD} font-mono text-zinc-500`}>
+                          {u.employeeNik || "Akun Sistem"}
+                        </td>
+                        <td className={`${SS_TD} font-medium text-zinc-900`}>
+                          {u.name}
+                        </td>
+                        <td className={`${SS_TD} text-zinc-700`}>{u.email}</td>
+                        <td className={SS_TD}>
+                          {isAdmin && !isSelf ? (
+                            <select
+                              value={u.roles[0] || "karyawan"}
+                              disabled={updatingUserId === u.id}
+                              onChange={(e) =>
+                                handleUpdateUserAccess(u.id, {
+                                  roleCode: e.target.value,
+                                })
+                              }
+                              className="rounded border border-zinc-200 bg-white px-2 py-1 text-xs font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none disabled:opacity-50"
                             >
-                              {u.isActive ? "Aktif" : "Nonaktif"}
-                            </span>
-                          </td>
-                          {isAdmin && (
-                            <td className="whitespace-nowrap px-6 py-3.5 text-right">
-                              <div className="inline-flex items-center gap-1.5">
-                                {!isSelf && (
-                                  <button
-                                    type="button"
-                                    disabled={updatingUserId === u.id}
-                                    onClick={() => {
-                                      if (u.isActive) {
-                                        setUserActionError(null);
-                                        setDeactivateTarget(u);
-                                      } else {
-                                        handleUpdateUserAccess(u.id, {
-                                          isActive: true,
-                                        });
-                                      }
-                                    }}
-                                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition disabled:opacity-50 ${
-                                      u.isActive
-                                        ? "border-red-200 text-red-700 hover:bg-red-50"
-                                        : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                                    }`}
-                                  >
-                                    {u.isActive ? "Nonaktifkan" : "Aktifkan"}
-                                  </button>
-                                )}
+                              {ROLE_OPTIONS.map((ro) => (
+                                <option key={ro.code} value={ro.code}>
+                                  {ro.label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <div className="flex flex-wrap gap-1">
+                              {u.roles.map((r) => (
+                                <span
+                                  key={r}
+                                  className="rounded bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-zinc-700"
+                                >
+                                  {r}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td className={`${SS_TD} text-zinc-500`}>
+                          {u.lastLoginAt
+                            ? formatDateID(u.lastLoginAt)
+                            : "Belum pernah"}
+                        </td>
+                        <td className={isAdmin ? SS_TD : SS_TD_LAST}>
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                              u.isActive
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-zinc-100 text-zinc-600"
+                            }`}
+                          >
+                            {u.isActive ? "Aktif" : "Nonaktif"}
+                          </span>
+                        </td>
+                        {isAdmin && (
+                          <td className={`${SS_TD_LAST} text-center`}>
+                            <div className="inline-flex items-center gap-1">
+                              {!isSelf && (
                                 <button
                                   type="button"
-                                  disabled={!u.isActive || resetLoadingId === u.id}
-                                  onClick={() => handleGenerateResetLink(u)}
-                                  className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
+                                  disabled={updatingUserId === u.id}
+                                  onClick={() => {
+                                    if (u.isActive) {
+                                      setUserActionError(null);
+                                      setDeactivateTarget(u);
+                                    } else {
+                                      handleUpdateUserAccess(u.id, {
+                                        isActive: true,
+                                      });
+                                    }
+                                  }}
+                                  className={`rounded border px-2 py-1 text-[11px] font-medium transition disabled:opacity-50 ${
+                                    u.isActive
+                                      ? "border-red-200 text-red-700 hover:bg-red-50"
+                                      : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                                  }`}
                                 >
-                                  <KeyRound className="h-3.5 w-3.5" />
-                                  <span>
-                                    {resetLoadingId === u.id
-                                      ? "Membuat..."
-                                      : "Link Reset"}
-                                  </span>
+                                  {u.isActive ? "Nonaktifkan" : "Aktifkan"}
                                 </button>
-                              </div>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                              )}
+                              <button
+                                type="button"
+                                disabled={!u.isActive || resetLoadingId === u.id}
+                                onClick={() => handleGenerateResetLink(u)}
+                                className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
+                              >
+                                <KeyRound className="h-3 w-3" />
+                                <span>
+                                  {resetLoadingId === u.id
+                                    ? "Membuat..."
+                                    : "Link Reset"}
+                                </span>
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </SpreadsheetTable>
             </div>
           )}
 
@@ -1288,42 +1255,42 @@ export function SettingsManager({
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-500">
-                    <tr>
-                      <th className="px-6 py-3">Waktu</th>
-                      <th className="px-4 py-3">Pengguna</th>
-                      <th className="px-4 py-3">Aksi</th>
-                      <th className="px-4 py-3">Entitas</th>
-                      <th className="px-6 py-3">IP</th>
+              <SpreadsheetTable rowCount={auditLogs.length}>
+                <thead className={SS_THEAD}>
+                  <tr>
+                    <th className={SS_TH_NUM}>#</th>
+                    <th className={SS_TH}>Waktu</th>
+                    <th className={SS_TH}>Pengguna</th>
+                    <th className={SS_TH}>Aksi</th>
+                    <th className={SS_TH}>Entitas</th>
+                    <th className={SS_TH_LAST}>IP</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {auditLogs.map((log, idx) => (
+                    <tr key={log.id} className={SS_TR}>
+                      <td className={SS_TD_NUM}>{idx + 1}</td>
+                      <td className={`${SS_TD} text-zinc-600`}>
+                        {new Date(log.occurredAt).toLocaleString("id-ID")}
+                      </td>
+                      <td className={`${SS_TD} font-medium text-zinc-900`}>
+                        {log.userName}
+                      </td>
+                      <td className={SS_TD}>
+                        <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-800">
+                          {log.action}
+                        </span>
+                      </td>
+                      <td className={`${SS_TD} font-mono text-zinc-700`}>
+                        {log.entity} #{log.entityId}
+                      </td>
+                      <td className={`${SS_TD_LAST} font-mono text-zinc-500`}>
+                        {log.ipAddress || "-"}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-200">
-                    {auditLogs.map((log) => (
-                      <tr key={log.id}>
-                        <td className="whitespace-nowrap px-6 py-3 text-xs text-zinc-600">
-                          {new Date(log.occurredAt).toLocaleString("id-ID")}
-                        </td>
-                        <td className="px-4 py-3 text-xs font-medium text-zinc-900">
-                          {log.userName}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-800">
-                            {log.action}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-xs text-zinc-700">
-                          {log.entity} #{log.entityId}
-                        </td>
-                        <td className="px-6 py-3 font-mono text-xs text-zinc-500">
-                          {log.ipAddress || "-"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+              </SpreadsheetTable>
             </div>
           )}
         </div>

@@ -15,6 +15,18 @@ import {
   Calendar,
 } from "lucide-react";
 import { formatRupiah, formatDateID } from "@/lib/format";
+import { PageHeader } from "@/components/PageHeader";
+import {
+  SpreadsheetTable,
+  SS_THEAD,
+  SS_TH_NUM,
+  SS_TH,
+  SS_TH_LAST,
+  SS_TR,
+  SS_TD_NUM,
+  SS_TD,
+  SS_TD_LAST,
+} from "@/components/SpreadsheetTable";
 
 export interface PayrollPeriodRow {
   id: string;
@@ -200,7 +212,7 @@ export function PayrollListManager({ periods, clients, canCreate }: Props) {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <PageHeader className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold text-zinc-900">
             Payroll Bulanan
@@ -224,7 +236,7 @@ export function PayrollListManager({ periods, clients, canCreate }: Props) {
             Buat Periode Payroll
           </button>
         )}
-      </div>
+      </PageHeader>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -330,8 +342,8 @@ export function PayrollListManager({ periods, clients, canCreate }: Props) {
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-        {filtered.length === 0 ? (
+      {filtered.length === 0 ? (
+        <div className="overflow-hidden rounded-xl border border-zinc-300 bg-white">
           <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100 text-zinc-500">
               <Wallet className="h-6 w-6" />
@@ -355,101 +367,100 @@ export function PayrollListManager({ periods, clients, canCreate }: Props) {
               </button>
             )}
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-600">
-                <tr>
-                  <th className="px-4 py-3">Periode</th>
-                  <th className="px-4 py-3">Client</th>
-                  <th className="px-4 py-3">Tanggal Gaji</th>
-                  <th className="px-4 py-3 text-right">Karyawan</th>
-                  <th className="px-4 py-3 text-right">Total Bruto</th>
-                  <th className="px-4 py-3 text-right">Take Home Pay</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {filtered.map((p) => {
-                  const meta = STATUS_META[p.status] || {
-                    label: p.status,
-                    className: "bg-zinc-100 text-zinc-700",
-                  };
-                  return (
-                    <tr key={p.id} className="hover:bg-zinc-50/70">
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-zinc-900">
-                          <span>
-                            {MONTH_NAMES[p.month]} {p.year}
-                          </span>
-                          {p.periodType === "thr" && (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                              THR
-                            </span>
-                          )}
-                          {p.disbursedAt && (
-                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
-                              Cair
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-zinc-500">
-                          {p.revisionNo > 0
-                            ? `Revisi #${p.revisionNo}`
-                            : "Belum dihitung"}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-zinc-900">
-                          {p.clientName}
-                        </div>
-                        <div className="font-mono text-xs text-zinc-500">
-                          {p.clientCode}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-zinc-700">
-                        {formatDateID(p.payDate)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-medium text-zinc-900">
-                        {p.employeeCount}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs text-zinc-800">
-                        {formatRupiah(p.grossTotal)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-zinc-900">
-                        {formatRupiah(p.takeHomePayTotal)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${meta.className}`}
-                        >
-                          {p.status === "locked" && (
-                            <Lock className="h-3 w-3" />
-                          )}
-                          {p.status === "finance_approved" && (
-                            <CheckCircle2 className="h-3 w-3" />
-                          )}
-                          {meta.label}
+        </div>
+      ) : (
+        <SpreadsheetTable
+          rowCount={filtered.length}
+          totalCount={periods.length}
+        >
+          <thead className={SS_THEAD}>
+            <tr>
+              <th className={SS_TH_NUM}>#</th>
+              <th className={SS_TH}>Periode</th>
+              <th className={SS_TH}>Revisi</th>
+              <th className={SS_TH}>Kode</th>
+              <th className={SS_TH}>Client</th>
+              <th className={SS_TH}>Tanggal Gaji</th>
+              <th className={`${SS_TH} text-right`}>Karyawan</th>
+              <th className={`${SS_TH} text-right`}>Total Bruto</th>
+              <th className={`${SS_TH} text-right`}>Take Home Pay</th>
+              <th className={SS_TH}>Status</th>
+              <th className={`${SS_TH_LAST} text-center`}>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((p, idx) => {
+              const meta = STATUS_META[p.status] || {
+                label: p.status,
+                className: "bg-zinc-100 text-zinc-700",
+              };
+              return (
+                <tr key={p.id} className={SS_TR}>
+                  <td className={SS_TD_NUM}>{idx + 1}</td>
+                  <td className={SS_TD}>
+                    <div className="flex items-center gap-1.5 font-medium text-zinc-900">
+                      <span>
+                        {MONTH_NAMES[p.month]} {p.year}
+                      </span>
+                      {p.periodType === "thr" && (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                          THR
                         </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <Link
-                          href={`/payroll/${p.id}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-900"
-                        >
-                          Buka
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                      )}
+                      {p.disbursedAt && (
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          Cair
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className={`${SS_TD} font-mono text-zinc-500`}>
+                    {p.revisionNo > 0 ? `#${p.revisionNo}` : "-"}
+                  </td>
+                  <td className={`${SS_TD} font-mono font-semibold text-zinc-700`}>
+                    {p.clientCode}
+                  </td>
+                  <td className={`${SS_TD} font-medium text-zinc-900`}>
+                    {p.clientName}
+                  </td>
+                  <td className={`${SS_TD} text-zinc-700`}>
+                    {formatDateID(p.payDate)}
+                  </td>
+                  <td className={`${SS_TD} text-right font-mono font-medium text-zinc-900`}>
+                    {p.employeeCount}
+                  </td>
+                  <td className={`${SS_TD} text-right font-mono text-zinc-800`}>
+                    {formatRupiah(p.grossTotal)}
+                  </td>
+                  <td className={`${SS_TD} text-right font-mono font-semibold text-zinc-900`}>
+                    {formatRupiah(p.takeHomePayTotal)}
+                  </td>
+                  <td className={SS_TD}>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${meta.className}`}
+                    >
+                      {p.status === "locked" && <Lock className="h-3 w-3" />}
+                      {p.status === "finance_approved" && (
+                        <CheckCircle2 className="h-3 w-3" />
+                      )}
+                      {meta.label}
+                    </span>
+                  </td>
+                  <td className={`${SS_TD_LAST} text-center`}>
+                    <Link
+                      href={`/payroll/${p.id}`}
+                      className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-900"
+                    >
+                      Buka
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </SpreadsheetTable>
+      )}
 
       {/* Create Period Modal */}
       {showModal && (

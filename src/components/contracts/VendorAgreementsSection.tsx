@@ -5,6 +5,17 @@ import { useRouter } from "next/navigation";
 import { Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { daysUntil, formatDateID, formatRupiah } from "@/lib/format";
 import { onlyDigits } from "@/lib/input-format";
+import {
+  SpreadsheetTable,
+  SS_THEAD,
+  SS_TH_NUM,
+  SS_TH,
+  SS_TH_LAST,
+  SS_TR,
+  SS_TD_NUM,
+  SS_TD,
+  SS_TD_LAST,
+} from "@/components/SpreadsheetTable";
 
 export interface VendorAgreementItem {
   id: string;
@@ -133,73 +144,78 @@ export function VendorAgreementsSection({
           Belum ada arsip perjanjian vendor atau asuransi yang dicatat.
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-200 bg-zinc-50 font-semibold text-zinc-600">
-              <tr>
-                <th className="px-6 py-3">Vendor &amp; Judul</th>
-                <th className="px-4 py-3">Kategori</th>
-                <th className="px-4 py-3 text-right">Nilai</th>
-                <th className="px-4 py-3">Masa Berlaku</th>
-                <th className="px-6 py-3">Status</th>
-                {canDelete && <th className="px-4 py-3 text-right">Aksi</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {agreements.map((ag) => {
-                const rem = daysUntil(ag.endDate);
-                return (
-                  <tr key={ag.id} className="hover:bg-zinc-50/70">
-                    <td className="px-6 py-3">
-                      <div className="font-medium text-zinc-900">{ag.vendorName}</div>
-                      <div className="text-[11px] text-zinc-600">
-                        {ag.title} • <span className="font-mono">{ag.agreementNo}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="rounded bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-700">
-                        {CATEGORY_LABELS[ag.category] || ag.category}
+        <SpreadsheetTable rowCount={agreements.length}>
+          <thead className={SS_THEAD}>
+            <tr>
+              <th className={SS_TH_NUM}>#</th>
+              <th className={SS_TH}>No. Perjanjian</th>
+              <th className={SS_TH}>Vendor</th>
+              <th className={SS_TH}>Judul</th>
+              <th className={SS_TH}>Kategori</th>
+              <th className={`${SS_TH} text-right`}>Nilai</th>
+              <th className={SS_TH}>Masa Berlaku</th>
+              <th className={canDelete ? SS_TH : SS_TH_LAST}>Status</th>
+              {canDelete && (
+                <th className={`${SS_TH_LAST} text-center`}>Aksi</th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {agreements.map((ag, idx) => {
+              const rem = daysUntil(ag.endDate);
+              return (
+                <tr key={ag.id} className={SS_TR}>
+                  <td className={SS_TD_NUM}>{idx + 1}</td>
+                  <td className={`${SS_TD} font-mono font-semibold text-zinc-700`}>
+                    {ag.agreementNo}
+                  </td>
+                  <td className={`${SS_TD} font-medium text-zinc-900`}>
+                    {ag.vendorName}
+                  </td>
+                  <td className={`${SS_TD} text-zinc-700`}>{ag.title}</td>
+                  <td className={SS_TD}>
+                    <span className="rounded bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-700">
+                      {CATEGORY_LABELS[ag.category] || ag.category}
+                    </span>
+                  </td>
+                  <td className={`${SS_TD} text-right font-mono font-medium text-zinc-900`}>
+                    {ag.contractValue ? formatRupiah(ag.contractValue) : "-"}
+                  </td>
+                  <td className={`${SS_TD} text-zinc-700`}>
+                    {formatDateID(ag.startDate)} —{" "}
+                    {ag.endDate ? formatDateID(ag.endDate) : "Tidak terbatas"}
+                  </td>
+                  <td className={canDelete ? SS_TD : SS_TD_LAST}>
+                    {rem !== null && rem < 0 ? (
+                      <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700">
+                        Berakhir
                       </span>
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-medium text-zinc-900">
-                      {ag.contractValue ? formatRupiah(ag.contractValue) : "-"}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-zinc-700">
-                      {formatDateID(ag.startDate)} —{" "}
-                      {ag.endDate ? formatDateID(ag.endDate) : "Tidak terbatas"}
-                    </td>
-                    <td className="whitespace-nowrap px-6 py-3">
-                      {rem !== null && rem < 0 ? (
-                        <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700">
-                          Berakhir
-                        </span>
-                      ) : rem !== null && rem <= 30 ? (
-                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
-                          {rem} hari lagi
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                          Aktif
-                        </span>
-                      )}
-                    </td>
-                    {canDelete && (
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(ag.id)}
-                          className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </td>
+                    ) : rem !== null && rem <= 30 ? (
+                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                        {rem} hari lagi
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                        Aktif
+                      </span>
                     )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                  </td>
+                  {canDelete && (
+                    <td className={`${SS_TD_LAST} text-center`}>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(ag.id)}
+                        className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </SpreadsheetTable>
       )}
 
       {open && (

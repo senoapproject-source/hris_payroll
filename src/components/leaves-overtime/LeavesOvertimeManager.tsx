@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useMemo, FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useMemo, useEffect, FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   CalendarOff,
   Clock,
@@ -12,6 +12,19 @@ import {
   Search,
 } from "lucide-react";
 import { formatDateID } from "@/lib/format";
+import { PageHeader } from "@/components/PageHeader";
+import {
+  SpreadsheetTable,
+  SS_THEAD,
+  SS_TH_NUM,
+  SS_TH,
+  SS_TH_LAST,
+  SS_TR,
+  SS_TD_NUM,
+  SS_TD,
+  SS_TD_LAST,
+} from "@/components/SpreadsheetTable";
+import { matchesSearch } from "@/lib/search";
 
 export interface HrLeaveRow {
   id: string;
@@ -71,7 +84,15 @@ export function LeavesOvertimeManager({
   canCreateForEmployee,
 }: Props) {
   const router = useRouter();
-  const [tab, setTab] = useState<"leaves" | "overtime">("leaves");
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get("tab");
+  const [tab, setTab] = useState<"leaves" | "overtime">(
+    urlTab === "lembur" ? "overtime" : "leaves"
+  );
+
+  useEffect(() => {
+    setTab(urlTab === "lembur" ? "overtime" : "leaves");
+  }, [urlTab]);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -99,34 +120,29 @@ export function LeavesOvertimeManager({
   const pendingOt = overtimes.filter((o) => o.status === "pending").length;
 
   const filteredLeaves = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return leaves.filter((l) => {
       if (statusFilter !== "all" && l.status !== statusFilter) return false;
-      if (
-        q &&
-        !l.employeeName.toLowerCase().includes(q) &&
-        !l.employeeNik.toLowerCase().includes(q) &&
-        !(l.clientName || "").toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
+      return matchesSearch(
+        search,
+        l.employeeName,
+        l.employeeNik,
+        l.clientName,
+        l.leaveType,
+        l.reason
+      );
     });
   }, [leaves, statusFilter, search]);
 
   const filteredOvertimes = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return overtimes.filter((o) => {
       if (statusFilter !== "all" && o.status !== statusFilter) return false;
-      if (
-        q &&
-        !o.employeeName.toLowerCase().includes(q) &&
-        !o.employeeNik.toLowerCase().includes(q) &&
-        !(o.clientName || "").toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
+      return matchesSearch(
+        search,
+        o.employeeName,
+        o.employeeNik,
+        o.clientName,
+        o.reason
+      );
     });
   }, [overtimes, statusFilter, search]);
 
@@ -224,10 +240,10 @@ export function LeavesOvertimeManager({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <PageHeader className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold text-zinc-900">
-            Cuti &amp; Lembur
+            {tab === "overtime" ? "Pengajuan Lembur" : "Pengajuan Cuti & Izin"}
           </h1>
           <p className="mt-0.5 text-sm text-zinc-500">
             Kelola persetujuan cuti/izin dan lembur karyawan. Lembur yang
@@ -261,7 +277,7 @@ export function LeavesOvertimeManager({
             </button>
           </div>
         )}
-      </div>
+      </PageHeader>
 
       {feedback && (
         <div
@@ -346,170 +362,75 @@ export function LeavesOvertimeManager({
               Belum ada pengajuan cuti atau izin yang sesuai filter.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-zinc-200 bg-zinc-50 font-semibold text-zinc-600">
-                  <tr>
-                    <th className="px-4 py-3">Karyawan</th>
-                    <th className="px-4 py-3">Jenis</th>
-                    <th className="px-4 py-3">Tanggal</th>
-                    <th className="px-4 py-3">Alasan</th>
-                    <th className="px-4 py-3">Status</th>
-                    {canDecide && <th className="px-4 py-3 text-right">Aksi</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {filteredLeaves.map((lv) => {
-                    const badge = STATUS_BADGE[lv.status] || {
-                      label: lv.status,
-                      className: "bg-zinc-100 text-zinc-700",
-                    };
-                    return (
-                      <tr key={lv.id} className="hover:bg-zinc-50/70">
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-zinc-900">
-                            {lv.employeeName}
-                          </div>
-                          <div className="font-mono text-[11px] text-zinc-500">
-                            {lv.employeeNik}
-                            {lv.clientName ? ` • ${lv.clientName}` : ""}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-zinc-800">
-                            {LEAVE_LABELS[lv.leaveType] || lv.leaveType}
-                          </div>
-                          <div className="text-[11px] text-zinc-500">
-                            {lv.totalDays} hari
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-zinc-700">
-                          {formatDateID(lv.startDate)}
-                          {lv.endDate !== lv.startDate
-                            ? ` — ${formatDateID(lv.endDate)}`
-                            : ""}
-                        </td>
-                        <td className="max-w-xs px-4 py-3 text-zinc-600">
-                          <div>{lv.reason}</div>
-                          {lv.decisionNote && (
-                            <div className="mt-0.5 text-[11px] italic text-zinc-500">
-                              Catatan: {lv.decisionNote}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
-                          >
-                            {badge.label}
-                          </span>
-                          {lv.deciderName && (
-                            <div className="mt-0.5 text-[10px] text-zinc-400">
-                              oleh {lv.deciderName}
-                            </div>
-                          )}
-                        </td>
-                        {canDecide && (
-                          <td className="px-4 py-3 text-right">
-                            {lv.status === "pending" ? (
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={busyId !== null}
-                                  onClick={() => decideLeave(lv.id, "approved")}
-                                  className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-                                >
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  Setujui
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busyId !== null}
-                                  onClick={() => decideLeave(lv.id, "rejected")}
-                                  className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2.5 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                                >
-                                  <XCircle className="h-3 w-3" />
-                                  Tolak
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-[11px] text-zinc-400">
-                                Selesai
-                              </span>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )
-        ) : filteredOvertimes.length === 0 ? (
-          <div className="px-6 py-12 text-center text-xs text-zinc-500">
-            Belum ada pengajuan lembur yang sesuai filter.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-200 bg-zinc-50 font-semibold text-zinc-600">
+            <SpreadsheetTable
+              rowCount={filteredLeaves.length}
+              totalCount={leaves.length}
+            >
+              <thead className={SS_THEAD}>
                 <tr>
-                  <th className="px-4 py-3">Karyawan</th>
-                  <th className="px-4 py-3">Tanggal Lembur</th>
-                  <th className="px-4 py-3 text-right">Durasi</th>
-                  <th className="px-4 py-3">Keterangan</th>
-                  <th className="px-4 py-3">Status</th>
-                  {canDecide && <th className="px-4 py-3 text-right">Aksi</th>}
+                  <th className={SS_TH_NUM}>#</th>
+                  <th className={SS_TH}>NIK</th>
+                  <th className={SS_TH}>Karyawan</th>
+                  <th className={SS_TH}>Client</th>
+                  <th className={SS_TH}>Jenis</th>
+                  <th className={SS_TH}>Hari</th>
+                  <th className={SS_TH}>Tanggal</th>
+                  <th className={SS_TH}>Alasan</th>
+                  <th className={canDecide ? SS_TH : SS_TH_LAST}>Status</th>
+                  {canDecide && (
+                    <th className={`${SS_TH_LAST} text-center`}>Aksi</th>
+                  )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {filteredOvertimes.map((ot) => {
-                  const badge = STATUS_BADGE[ot.status] || {
-                    label: ot.status,
+              <tbody>
+                {filteredLeaves.map((lv, idx) => {
+                  const badge = STATUS_BADGE[lv.status] || {
+                    label: lv.status,
                     className: "bg-zinc-100 text-zinc-700",
                   };
                   return (
-                    <tr key={ot.id} className="hover:bg-zinc-50/70">
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-zinc-900">
-                          {ot.employeeName}
-                        </div>
-                        <div className="font-mono text-[11px] text-zinc-500">
-                          {ot.employeeNik}
-                          {ot.clientName ? ` • ${ot.clientName}` : ""}
-                        </div>
+                    <tr key={lv.id} className={SS_TR}>
+                      <td className={SS_TD_NUM}>{idx + 1}</td>
+                      <td className={`${SS_TD} font-mono font-semibold text-zinc-700`}>
+                        {lv.employeeNik}
                       </td>
-                      <td className="px-4 py-3 text-zinc-700">
-                        {formatDateID(ot.workDate)}
+                      <td className={`${SS_TD} font-medium text-zinc-900`}>
+                        {lv.employeeName}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-zinc-900">
-                        {Number(ot.hours)} jam
+                      <td className={`${SS_TD} text-zinc-600`}>
+                        {lv.clientName || "-"}
                       </td>
-                      <td className="max-w-xs px-4 py-3 text-zinc-600">
-                        {ot.reason || "-"}
+                      <td className={`${SS_TD} font-medium text-zinc-800`}>
+                        {LEAVE_LABELS[lv.leaveType] || lv.leaveType}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className={`${SS_TD} text-right font-mono text-zinc-700`}>
+                        {lv.totalDays} hr
+                      </td>
+                      <td className={`${SS_TD} text-zinc-700`}>
+                        {formatDateID(lv.startDate)}
+                        {lv.endDate !== lv.startDate
+                          ? ` — ${formatDateID(lv.endDate)}`
+                          : ""}
+                      </td>
+                      <td className={`${SS_TD} max-w-xs truncate text-zinc-600`} title={lv.reason}>
+                        {lv.reason}
+                      </td>
+                      <td className={canDecide ? SS_TD : SS_TD_LAST}>
                         <span
                           className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
                         >
                           {badge.label}
                         </span>
-                        {ot.approverName && (
-                          <div className="mt-0.5 text-[10px] text-zinc-400">
-                            oleh {ot.approverName}
-                          </div>
-                        )}
                       </td>
                       {canDecide && (
-                        <td className="px-4 py-3 text-right">
-                          {ot.status === "pending" ? (
-                            <div className="inline-flex items-center gap-1.5">
+                        <td className={`${SS_TD_LAST} text-center`}>
+                          {lv.status === "pending" ? (
+                            <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"
                                 disabled={busyId !== null}
-                                onClick={() => decideOvertime(ot.id, "approved")}
-                                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                                onClick={() => decideLeave(lv.id, "approved")}
+                                className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                               >
                                 <CheckCircle2 className="h-3 w-3" />
                                 Setujui
@@ -517,8 +438,8 @@ export function LeavesOvertimeManager({
                               <button
                                 type="button"
                                 disabled={busyId !== null}
-                                onClick={() => decideOvertime(ot.id, "rejected")}
-                                className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2.5 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                onClick={() => decideLeave(lv.id, "rejected")}
+                                className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
                               >
                                 <XCircle className="h-3 w-3" />
                                 Tolak
@@ -535,8 +456,101 @@ export function LeavesOvertimeManager({
                   );
                 })}
               </tbody>
-            </table>
+            </SpreadsheetTable>
+          )
+        ) : filteredOvertimes.length === 0 ? (
+          <div className="px-6 py-12 text-center text-xs text-zinc-500">
+            Belum ada pengajuan lembur yang sesuai filter.
           </div>
+        ) : (
+          <SpreadsheetTable
+            rowCount={filteredOvertimes.length}
+            totalCount={overtimes.length}
+          >
+            <thead className={SS_THEAD}>
+              <tr>
+                <th className={SS_TH_NUM}>#</th>
+                <th className={SS_TH}>NIK</th>
+                <th className={SS_TH}>Karyawan</th>
+                <th className={SS_TH}>Client</th>
+                <th className={SS_TH}>Tanggal Lembur</th>
+                <th className={`${SS_TH} text-right`}>Durasi</th>
+                <th className={SS_TH}>Keterangan</th>
+                <th className={canDecide ? SS_TH : SS_TH_LAST}>Status</th>
+                {canDecide && (
+                  <th className={`${SS_TH_LAST} text-center`}>Aksi</th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredOvertimes.map((ot, idx) => {
+                const badge = STATUS_BADGE[ot.status] || {
+                  label: ot.status,
+                  className: "bg-zinc-100 text-zinc-700",
+                };
+                return (
+                  <tr key={ot.id} className={SS_TR}>
+                    <td className={SS_TD_NUM}>{idx + 1}</td>
+                    <td className={`${SS_TD} font-mono font-semibold text-zinc-700`}>
+                      {ot.employeeNik}
+                    </td>
+                    <td className={`${SS_TD} font-medium text-zinc-900`}>
+                      {ot.employeeName}
+                    </td>
+                    <td className={`${SS_TD} text-zinc-600`}>
+                      {ot.clientName || "-"}
+                    </td>
+                    <td className={`${SS_TD} text-zinc-700`}>
+                      {formatDateID(ot.workDate)}
+                    </td>
+                    <td className={`${SS_TD} text-right font-mono font-semibold text-zinc-900`}>
+                      {Number(ot.hours)} jam
+                    </td>
+                    <td className={`${SS_TD} max-w-xs truncate text-zinc-600`} title={ot.reason || "-"}>
+                      {ot.reason || "-"}
+                    </td>
+                    <td className={canDecide ? SS_TD : SS_TD_LAST}>
+                      <span
+                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
+                      >
+                        {badge.label}
+                      </span>
+                    </td>
+                    {canDecide && (
+                      <td className={`${SS_TD_LAST} text-center`}>
+                        {ot.status === "pending" ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={busyId !== null}
+                              onClick={() => decideOvertime(ot.id, "approved")}
+                              className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              Setujui
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId !== null}
+                              onClick={() => decideOvertime(ot.id, "rejected")}
+                              className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              <XCircle className="h-3 w-3" />
+                              Tolak
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-zinc-400">
+                            Selesai
+                          </span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </SpreadsheetTable>
         )}
       </div>
 

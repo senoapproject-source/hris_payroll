@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "./db";
 import { isInitialSetupCompleted } from "./numbering";
+import { normalizeThemePreference, type ThemePreference } from "./theme";
 
 export const SESSION_COOKIE_NAME = "hris_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8; // 8 jam
@@ -23,6 +24,7 @@ export interface SessionUser {
   email: string;
   roles: RoleCode[];
   hasTotp?: boolean;
+  theme: ThemePreference;
 }
 
 interface SessionPayload {
@@ -204,6 +206,9 @@ export async function getSession(): Promise<SessionUser | null> {
       email: true,
       isActive: true,
       totpSecret: true,
+      themeStyle: true,
+      themeMode: true,
+      themeLocked: true,
       userRoles: {
         select: {
           role: { select: { code: true } },
@@ -221,6 +226,11 @@ export async function getSession(): Promise<SessionUser | null> {
     email: user.email,
     roles: user.userRoles.map((ur) => ur.role.code as RoleCode),
     hasTotp: Boolean(user.totpSecret),
+    theme: normalizeThemePreference({
+      themeStyle: user.themeStyle,
+      themeMode: user.themeMode,
+      themeLocked: user.themeLocked,
+    }),
   };
 }
 

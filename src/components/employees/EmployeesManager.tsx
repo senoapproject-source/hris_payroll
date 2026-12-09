@@ -15,9 +15,22 @@ import {
   Upload,
   Copy,
   Check,
+  CheckCircle2,
+  Clock,
 } from "lucide-react";
 import { daysUntil, formatDateID } from "@/lib/format";
 import { ExcelImportModal } from "./ExcelImportModal";
+import {
+  SS_THEAD,
+  SS_TH_NUM,
+  SS_TH,
+  SS_TH_LAST,
+  SS_TR,
+  SS_TD_NUM,
+  SS_TD,
+  SS_TD_LAST,
+} from "@/components/SpreadsheetTable";
+import { matchesSearch } from "@/lib/search";
 import {
   formatNpwpInput,
   formatOfficePhoneInput,
@@ -201,6 +214,9 @@ export function EmployeesManager({
 
   const activeCount = initialEmployees.filter((e) => e.status === "aktif").length;
   const expiringCount = initialEmployees.filter(isContractExpiring).length;
+  const incompleteBpjsCount = initialEmployees.filter(
+    (e) => !isBpjsComplete(e)
+  ).length;
 
   const filtered = initialEmployees.filter((e) => {
     if (tab === "aktif" && e.status !== "aktif") return false;
@@ -224,13 +240,17 @@ export function EmployeesManager({
       return false;
     }
 
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      e.nik.toLowerCase().includes(q) ||
-      e.fullName.toLowerCase().includes(q) ||
-      (e.activePlacement?.clientName || "").toLowerCase().includes(q) ||
-      (e.activePlacement?.position || "").toLowerCase().includes(q)
+    return matchesSearch(
+      search,
+      e.nik,
+      e.fullName,
+      e.ptkpStatus,
+      e.email,
+      e.phone,
+      e.activePlacement?.clientName,
+      e.activePlacement?.location,
+      e.activePlacement?.position,
+      e.latestContract?.contractType
     );
   });
 
@@ -392,115 +412,135 @@ export function EmployeesManager({
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold text-zinc-900">
-            Database Karyawan
-          </h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            {activeCount} karyawan aktif •{" "}
-            {clients.filter((c) => c.code !== "INTERNAL-HO").length} client
-            eksternal • {expiringCount} kontrak berakhir dalam 30 hari.
-          </p>
+    <div className="w-full space-y-4">
+      {/* Header & 4 Kartu Ringkasan — khusus Tema Web (SaaS modern), tersembunyi di Tema Software */}
+      <div className="web-only space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="theme-page-title">Database Karyawan</h1>
+          {canEdit && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="inline-flex min-h-[var(--control-min-height)] items-center gap-1.5 rounded-[var(--control-radius)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3.5 text-body font-medium text-[color:var(--text-primary)] transition-colors duration-[var(--theme-transition)] hover:bg-[var(--surface-hover)]"
+              >
+                <Upload className="theme-icon" aria-hidden="true" />
+                <span>Impor Excel</span>
+              </button>
+              <button
+                type="button"
+                onClick={openCreate}
+                className="inline-flex min-h-[var(--control-min-height)] items-center gap-1.5 rounded-[var(--control-radius)] border border-[var(--action-primary)] bg-[var(--action-primary)] px-4 text-body font-medium text-on-action-primary transition-colors duration-[var(--theme-transition)] hover:opacity-90"
+              >
+                <Plus className="theme-icon" aria-hidden="true" />
+                <span>Tambah Karyawan</span>
+              </button>
+            </div>
+          )}
         </div>
-        {canEdit && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-50"
-            >
-              <Upload className="h-4 w-4" />
-              <span>Impor dari Excel</span>
-            </button>
-            <button
-              type="button"
-              onClick={openCreate}
-              className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-800"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Tambah Karyawan</span>
-            </button>
+
+        <div className="web-only-grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-[var(--card-radius)] border border-[var(--border-default)] bg-[var(--surface-raised)] p-[var(--card-padding)]">
+            <div className="text-[length:0.75rem] font-medium text-[color:var(--text-secondary)]">
+              Karyawan aktif
+            </div>
+            <div className="mt-1.5 text-[length:2rem] font-medium leading-tight tabular-nums text-[color:var(--text-primary)]">
+              {activeCount}
+            </div>
+            <div className="mt-1 text-[length:0.75rem] text-[color:var(--text-secondary)]">
+              Dari {initialEmployees.length} total data
+            </div>
           </div>
-        )}
+
+          <div className="rounded-[var(--card-radius)] border border-[var(--border-default)] bg-[var(--surface-raised)] p-[var(--card-padding)]">
+            <div className="text-[length:0.75rem] font-medium text-[color:var(--text-secondary)]">
+              Client eksternal
+            </div>
+            <div className="mt-1.5 text-[length:2rem] font-medium leading-tight tabular-nums text-[color:var(--text-primary)]">
+              {clients.filter((c) => c.code !== "INTERNAL-HO").length}
+            </div>
+            <div className="mt-1 text-[length:0.75rem] text-[color:var(--text-secondary)]">
+              Perusahaan pengguna jasa
+            </div>
+          </div>
+
+          <div className="rounded-[var(--card-radius)] border border-[var(--border-default)] bg-[var(--surface-raised)] p-[var(--card-padding)]">
+            <div className="text-[length:0.75rem] font-medium text-[color:var(--text-secondary)]">
+              Kontrak berakhir ≤ 30 hari
+            </div>
+            <div className="mt-1.5 text-[length:2rem] font-medium leading-tight tabular-nums text-[color:var(--text-primary)]">
+              {expiringCount}
+            </div>
+            <div className="mt-1 text-[length:0.75rem] text-[color:var(--text-secondary)]">
+              Perlu review perpanjangan
+            </div>
+          </div>
+
+          <div className="rounded-[var(--card-radius)] border border-[var(--border-default)] bg-[var(--surface-raised)] p-[var(--card-padding)]">
+            <div className="text-[length:0.75rem] font-medium text-[color:var(--text-secondary)]">
+              BPJS belum lengkap
+            </div>
+            <div className="mt-1.5 text-[length:2rem] font-medium leading-tight tabular-nums text-[color:var(--text-primary)]">
+              {incompleteBpjsCount}
+            </div>
+            <div className="mt-1 text-[length:0.75rem] text-[color:var(--text-secondary)]">
+              Perlu lengkapi nomor BPJS
+            </div>
+          </div>
+        </div>
       </div>
 
-      {activationBanner && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div className="min-w-0">
-              <div className="font-semibold">
-                Akun login otomatis dibuat untuk {activationBanner.fullName} (
-                {activationBanner.email} • Role:{" "}
-                <span className="uppercase">{activationBanner.role}</span>)
-              </div>
-              <p className="mt-0.5 text-emerald-800">
-                Kirimkan tautan aktivasi ini (berlaku 24 jam) agar karyawan
-                membuat kata sandi sendiri:
-              </p>
-              <div className="mt-1 truncate font-mono text-[11px] text-emerald-900">
-                {activationBanner.url}
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
+      {/* Toolbar langsung di atas tabel */}
+      <div className="flex flex-col gap-2.5 border-b border-[var(--border-default)] pb-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1 rounded-[var(--control-radius)] border border-[var(--border-default)] bg-[var(--surface-sunken)] p-1">
+            {tabs.map((t) => (
               <button
+                key={t.key}
                 type="button"
-                onClick={async () => {
-                  await navigator.clipboard.writeText(activationBanner.url);
-                  setCopiedLink(true);
-                  setTimeout(() => setCopiedLink(false), 2000);
-                }}
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
+                onClick={() => setTab(t.key)}
+                className={`min-h-[30px] rounded-[var(--control-radius)] px-2.5 py-1 text-[length:0.75rem] font-medium transition-colors duration-[var(--theme-transition)] ${
+                  tab === t.key
+                    ? "bg-[var(--action-primary)] text-on-action-primary"
+                    : "text-[color:var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[color:var(--text-primary)]"
+                }`}
               >
-                {copiedLink ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    <span>Tersalin</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Salin Link</span>
-                  </>
-                )}
+                {t.label}
               </button>
-              <button
-                type="button"
-                onClick={() => setActivationBanner(null)}
-                className="rounded-md p-1 text-emerald-700 hover:bg-emerald-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+            ))}
           </div>
-        </div>
-      )}
 
-      <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4">
-        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-zinc-100 p-1">
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setTab(t.key)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                tab === t.key
-                  ? "bg-white text-zinc-900 shadow-xs"
-                  : "text-zinc-600 hover:text-zinc-900"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+          {canEdit && (
+            <div className="software-only">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="inline-flex min-h-[var(--control-min-height)] items-center gap-1.5 rounded-[var(--control-radius)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 text-body font-medium text-[color:var(--text-primary)] transition-colors duration-[var(--theme-transition)] hover:bg-[var(--surface-hover)]"
+                >
+                  <Upload className="theme-icon" aria-hidden="true" />
+                  <span>Impor Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openCreate}
+                  className="inline-flex min-h-[var(--control-min-height)] items-center gap-1.5 rounded-[var(--control-radius)] border border-[var(--action-primary)] bg-[var(--action-primary)] px-3 text-body font-medium text-on-action-primary transition-colors duration-[var(--theme-transition)] hover:opacity-90"
+                >
+                  <Plus className="theme-icon" aria-hidden="true" />
+                  <span>Tambah Karyawan</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={clientFilter}
               onChange={(e) => setClientFilter(e.target.value)}
-              className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 focus:border-zinc-900 focus:outline-none"
+              aria-label="Filter client"
+              className="min-h-[var(--control-min-height)] rounded-[var(--control-radius)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-2.5 text-[length:0.75rem] font-medium text-[color:var(--text-primary)]"
             >
               <option value="all">Client: Semua</option>
               <option value="unplaced">Belum ditempatkan</option>
@@ -516,9 +556,10 @@ export function EmployeesManager({
               onChange={(e) =>
                 setBpjsFilter(e.target.value as "all" | "lengkap" | "belum")
               }
-              className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 focus:border-zinc-900 focus:outline-none"
+              aria-label="Filter status BPJS"
+              className="min-h-[var(--control-min-height)] rounded-[var(--control-radius)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-2.5 text-[length:0.75rem] font-medium text-[color:var(--text-primary)]"
             >
-              <option value="all">Status BPJS: Semua</option>
+              <option value="all">BPJS: Semua</option>
               <option value="lengkap">BPJS Lengkap</option>
               <option value="belum">BPJS Belum Lengkap</option>
             </select>
@@ -530,9 +571,10 @@ export function EmployeesManager({
                   e.target.value as "all" | "pending" | "revision" | "verified"
                 )
               }
-              className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 focus:border-zinc-900 focus:outline-none"
+              aria-label="Filter verifikasi payroll"
+              className="min-h-[var(--control-min-height)] rounded-[var(--control-radius)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-2.5 text-[length:0.75rem] font-medium text-[color:var(--text-primary)]"
             >
-              <option value="all">Verifikasi Payroll: Semua</option>
+              <option value="all">Cek Payroll: Semua</option>
               <option value="pending">Menunggu Cek Finance</option>
               <option value="revision">Perlu Perbaikan HR</option>
               <option value="verified">Siap Payroll</option>
@@ -540,189 +582,340 @@ export function EmployeesManager({
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--text-secondary)]"
+              aria-hidden="true"
+            />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari nama, NIK, client, jabatan..."
-              className="w-full rounded-lg border border-zinc-300 bg-white py-1.5 pl-9 pr-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
+              aria-label="Cari karyawan"
+              className="min-h-[var(--control-min-height)] w-full rounded-[var(--control-radius)] border border-[var(--border-strong)] bg-[var(--surface-raised)] py-1 pl-8 pr-3 text-body text-[color:var(--text-primary)] placeholder:text-[color:var(--text-secondary)]"
             />
           </div>
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+      {activationBanner && (
+        <div className="rounded-[var(--control-radius)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3 text-[length:0.75rem] text-[color:var(--text-primary)]">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="min-w-0">
+              <div className="font-medium">
+                Akun login otomatis dibuat untuk {activationBanner.fullName} (
+                {activationBanner.email} · Role:{" "}
+                <span className="uppercase">{activationBanner.role}</span>)
+              </div>
+              <p className="mt-0.5 text-[color:var(--text-secondary)]">
+                Kirimkan tautan aktivasi ini (berlaku 24 jam) agar karyawan
+                membuat kata sandi sendiri:
+              </p>
+              <div className="mt-1 truncate font-mono text-[length:0.6875rem] text-[color:var(--text-primary)]">
+                {activationBanner.url}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(activationBanner.url);
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 2000);
+                }}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-[var(--control-radius)] bg-[var(--action-primary)] px-3 py-1 text-[length:0.75rem] font-medium text-on-action-primary hover:opacity-90"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Tersalin</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Salin Link</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActivationBanner(null)}
+                aria-label="Tutup notifikasi"
+                className="rounded-[var(--control-radius)] p-1 text-[color:var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[color:var(--text-primary)]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="ss-table-shell cq-container overflow-hidden rounded-[var(--card-radius)] border border-[var(--border-strong)] bg-[var(--surface-raised)]">
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-            <Users className="h-10 w-10 text-zinc-300" />
-            <p className="mt-3 text-sm font-medium text-zinc-900">
+            <Users
+              className="h-9 w-9 text-[color:var(--text-secondary)]"
+              aria-hidden="true"
+            />
+            <p className="mt-3 text-body font-medium text-[color:var(--text-primary)]">
               Belum ada data karyawan yang cocok
-            </p>
-            <p className="mt-1 text-xs text-zinc-500">
-              Klik &ldquo;Tambah Karyawan&rdquo; untuk mulai mengisi database karyawan.
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-500">
-                <tr>
-                  <th className="px-4 py-3">NIK</th>
-                  <th className="px-4 py-3">Nama</th>
-                  <th className="px-4 py-3">Client dan Lokasi</th>
-                  <th className="px-4 py-3">Jabatan</th>
-                  <th className="px-4 py-3">Kontrak Berakhir</th>
-                  <th className="px-4 py-3">BPJS</th>
-                  <th className="px-4 py-3">Cek Payroll</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200">
-                {filtered.map((emp) => {
-                  const bpjsOk = isBpjsComplete(emp);
-                  const rem = daysUntil(emp.latestContract?.endDate);
-                  return (
-                    <tr key={emp.id} className="hover:bg-zinc-50/70">
-                      <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs font-semibold text-zinc-700">
-                        {emp.nik}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <Link
-                          href={`/karyawan/${emp.id}`}
-                          className="font-medium text-zinc-900 hover:underline"
+          <>
+            <div className="max-h-[72vh] overflow-auto">
+              <table className="w-full border-collapse text-left text-body">
+                <thead className={SS_THEAD}>
+                  <tr>
+                    <th scope="col" className={`${SS_TH_NUM} software-only-cell`}>
+                      #
+                    </th>
+                    <th scope="col" className={`${SS_TH} software-only-cell`}>
+                      NIK
+                    </th>
+                    <th scope="col" className={SS_TH}>
+                      Karyawan
+                    </th>
+                    <th scope="col" className={`${SS_TH} cq-col-low text-center`}>
+                      PTKP
+                    </th>
+                    <th scope="col" className={SS_TH}>
+                      Client
+                    </th>
+                    <th scope="col" className={`${SS_TH} cq-col-low`}>
+                      Lokasi
+                    </th>
+                    <th scope="col" className={SS_TH}>
+                      Jabatan
+                    </th>
+                    <th scope="col" className={SS_TH}>
+                      Kontrak Berakhir
+                    </th>
+                    <th scope="col" className={`${SS_TH} cq-col-med`}>
+                      BPJS
+                    </th>
+                    <th scope="col" className={SS_TH}>
+                      Cek Payroll
+                    </th>
+                    <th scope="col" className={SS_TH}>
+                      Status
+                    </th>
+                    <th scope="col" className={`${SS_TH_LAST} text-center`}>
+                      Aksi
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((emp, idx) => {
+                    const bpjsOk = isBpjsComplete(emp);
+                    const rem = daysUntil(emp.latestContract?.endDate);
+                    const initials = emp.fullName
+                      .split(" ")
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((p) => p[0]?.toUpperCase() || "")
+                      .join("");
+                    return (
+                      <tr key={emp.id} className={SS_TR}>
+                        <td className={`${SS_TD_NUM} software-only-cell`}>
+                          {idx + 1}
+                        </td>
+                        <td
+                          className={`${SS_TD} software-only-cell font-mono font-medium text-[color:var(--text-secondary)]`}
                         >
-                          {emp.fullName}
-                        </Link>
-                        <div className="text-xs text-zinc-500">
-                          PTKP: {emp.ptkpStatus}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        {emp.activePlacement ? (
-                          <div>
-                            <div className="font-medium text-zinc-900">
-                              {emp.activePlacement.clientName}
-                            </div>
-                            <div className="text-xs text-zinc-500">
-                              {emp.activePlacement.location}
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-zinc-400">
-                            Belum ditempatkan
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-zinc-700">
-                        {emp.activePlacement?.position || "-"}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5">
-                        {emp.latestContract ? (
-                          emp.latestContract.contractType === "PKWTT" ? (
-                            <span className="text-xs font-medium text-zinc-700">
-                              PKWTT (Tetap)
-                            </span>
-                          ) : (
-                            <div>
-                              <div className="text-xs text-zinc-900">
-                                {formatDateID(emp.latestContract.endDate)}
-                              </div>
-                              {rem !== null && rem <= 30 && rem >= 0 && (
-                                <span className="text-[11px] font-medium text-amber-700">
-                                  {rem} hari lagi
-                                </span>
-                              )}
-                              {rem !== null && rem < 0 && (
-                                <span className="text-[11px] font-medium text-red-700">
-                                  Berakhir
-                                </span>
-                              )}
-                            </div>
-                          )
-                        ) : (
-                          <span className="text-xs text-zinc-400">-</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5">
-                        {bpjsOk ? (
-                          <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                            Lengkap
-                          </span>
-                        ) : (
-                          <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
-                            Belum lengkap
-                          </span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5">
-                        {emp.payrollCheckStatus === "verified" ? (
-                          <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                            Siap Payroll
-                          </span>
-                        ) : emp.payrollCheckStatus === "revision" ? (
-                          <span
-                            title={emp.payrollCheckNote || "Perlu perbaikan HR"}
-                            className="inline-flex rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700"
-                          >
-                            Perlu Perbaikan HR
-                          </span>
-                        ) : (
-                          <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
-                            Menunggu Cek Finance
-                          </span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${
-                            emp.status === "aktif"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-zinc-100 text-zinc-600"
-                          }`}
-                        >
-                          {emp.status}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-1">
+                          {emp.nik}
+                        </td>
+                        <td className={SS_TD}>
                           <Link
                             href={`/karyawan/${emp.id}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+                            className="flex items-center gap-2.5 font-medium text-[color:var(--text-primary)] hover:underline"
                           >
-                            <span>Detail</span>
-                            <ChevronRight className="h-3.5 w-3.5" />
+                            <span className="web-only shrink-0">
+                              <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-default)] bg-[var(--surface-sunken)] text-[length:0.75rem] font-medium text-[color:var(--text-primary)]">
+                                {initials}
+                              </span>
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block truncate font-medium text-[color:var(--text-primary)]">
+                                {emp.fullName}
+                              </span>
+                              <span className="web-only truncate font-mono text-[length:0.75rem] font-normal text-[color:var(--text-secondary)]">
+                                {emp.nik}
+                              </span>
+                            </span>
                           </Link>
-                          {canEdit && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openEdit(emp)}
-                                title="Edit karyawan"
-                                className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(emp)}
-                                disabled={deletingId === emp.id}
-                                title="Hapus karyawan"
-                                className="rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </>
+                        </td>
+                        <td className={`${SS_TD} cq-col-low text-center font-mono text-[color:var(--text-secondary)]`}>
+                          {emp.ptkpStatus}
+                        </td>
+                        <td className={SS_TD}>
+                          {emp.activePlacement ? (
+                            <span className="font-medium text-[color:var(--text-primary)]">
+                              {emp.activePlacement.clientName}
+                            </span>
+                          ) : (
+                            <span className="font-normal text-[color:var(--text-secondary)]">
+                              Belum ditempatkan
+                            </span>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                        <td className={`${SS_TD} cq-col-low text-[color:var(--text-secondary)]`}>
+                          {emp.activePlacement?.location || "—"}
+                        </td>
+                        <td className={`${SS_TD} text-[color:var(--text-secondary)]`}>
+                          {emp.activePlacement?.position || "—"}
+                        </td>
+                        <td className={SS_TD}>
+                          {emp.latestContract ? (
+                            emp.latestContract.contractType === "PKWTT" ? (
+                              <span className="font-medium text-[color:var(--text-primary)]">
+                                PKWTT (Tetap)
+                              </span>
+                            ) : (
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[color:var(--text-primary)]">
+                                  {formatDateID(emp.latestContract.endDate)}
+                                </span>
+                                {rem !== null && rem <= 30 && rem >= 0 && (
+                                  <span className="status-pill inline-flex items-center gap-1.5 rounded-[var(--control-radius)] border border-[var(--border-strong)] bg-[var(--surface-sunken)] px-1.5 py-0.5 text-[length:0.6875rem] font-medium text-[color:var(--text-primary)]">
+                                    <span
+                                      className="h-1.5 w-1.5 rounded-full bg-[var(--status-dot-warn)]"
+                                      aria-hidden="true"
+                                    />
+                                    <span>{rem}h lagi</span>
+                                  </span>
+                                )}
+                                {rem !== null && rem < 0 && (
+                                  <span className="status-pill inline-flex items-center gap-1.5 rounded-[var(--control-radius)] border border-[var(--status-error)] bg-[var(--surface-raised)] px-1.5 py-0.5 text-[length:0.6875rem] font-medium text-[color:var(--status-error)]">
+                                    <span
+                                      className="h-1.5 w-1.5 rounded-full bg-[var(--status-dot-err)]"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Berakhir</span>
+                                  </span>
+                                )}
+                              </div>
+                            )
+                          ) : (
+                            <span className="text-[color:var(--text-secondary)]">—</span>
+                          )}
+                        </td>
+                        <td className={`${SS_TD} cq-col-med`}>
+                          {bpjsOk ? (
+                            <span className="status-pill inline-flex items-center gap-1.5 rounded-[var(--control-radius)] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-2 py-0.5 text-[length:0.6875rem] font-medium text-[color:var(--text-primary)]">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full bg-[var(--status-dot-ok)]"
+                                aria-hidden="true"
+                              />
+                              <span>Lengkap</span>
+                            </span>
+                          ) : (
+                            <span className="status-pill inline-flex items-center gap-1.5 rounded-[var(--control-radius)] border border-[var(--border-strong)] bg-[var(--surface-base)] px-2 py-0.5 text-[length:0.6875rem] font-medium text-[color:var(--text-primary)]">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full bg-[var(--status-dot-warn)]"
+                                aria-hidden="true"
+                              />
+                              <span>Belum lengkap</span>
+                            </span>
+                          )}
+                        </td>
+                        <td className={SS_TD}>
+                          {emp.payrollCheckStatus === "verified" ? (
+                            <span className="status-pill inline-flex items-center gap-1.5 rounded-[var(--control-radius)] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-2 py-0.5 text-[length:0.6875rem] font-medium text-[color:var(--text-primary)]">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full bg-[var(--status-dot-ok)]"
+                                aria-hidden="true"
+                              />
+                              <span>Siap Payroll</span>
+                            </span>
+                          ) : emp.payrollCheckStatus === "revision" ? (
+                            <span
+                              title={emp.payrollCheckNote || "Perlu perbaikan HR"}
+                              className="status-pill inline-flex items-center gap-1.5 rounded-[var(--control-radius)] border border-[var(--status-error)] bg-[var(--surface-raised)] px-2 py-0.5 text-[length:0.6875rem] font-medium text-[color:var(--status-error)]"
+                            >
+                              <span
+                                className="h-1.5 w-1.5 rounded-full bg-[var(--status-dot-err)]"
+                                aria-hidden="true"
+                              />
+                              <span>Perlu Perbaikan</span>
+                            </span>
+                          ) : (
+                            <span className="status-pill inline-flex items-center gap-1.5 rounded-[var(--control-radius)] border border-[var(--border-strong)] bg-[var(--surface-base)] px-2 py-0.5 text-[length:0.6875rem] font-medium text-[color:var(--text-primary)]">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full bg-[var(--status-dot-warn)]"
+                                aria-hidden="true"
+                              />
+                              <span>Menunggu Cek</span>
+                            </span>
+                          )}
+                        </td>
+                        <td className={SS_TD}>
+                          <span className="status-pill inline-flex items-center gap-1.5 rounded-[var(--control-radius)] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-2 py-0.5 text-[length:0.6875rem] font-medium capitalize text-[color:var(--text-primary)]">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                emp.status === "aktif"
+                                  ? "bg-[var(--status-dot-ok)]"
+                                  : "bg-[var(--status-dot-muted)]"
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span>{emp.status}</span>
+                          </span>
+                        </td>
+                        <td className={`${SS_TD_LAST} text-center`}>
+                          <div className="inline-flex items-center gap-1">
+                            <Link
+                              href={`/karyawan/${emp.id}`}
+                              className="inline-flex items-center gap-0.5 rounded-[var(--control-radius)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-2.5 py-1 text-[length:0.75rem] font-medium text-[color:var(--text-primary)] hover:bg-[var(--surface-hover)]"
+                            >
+                              <span>Detail</span>
+                              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
+                            {canEdit && (
+                              <span className="inline-flex items-center gap-0.5 transition-opacity duration-[var(--theme-transition)] sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                                <button
+                                  type="button"
+                                  onClick={() => openEdit(emp)}
+                                  title="Edit karyawan"
+                                  aria-label={`Edit ${emp.fullName}`}
+                                  className="rounded-[var(--control-radius)] p-1 text-[color:var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[color:var(--text-primary)]"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDelete(emp)}
+                                  disabled={deletingId === emp.id}
+                                  title="Hapus karyawan"
+                                  aria-label={`Hapus ${emp.fullName}`}
+                                  className="rounded-[var(--control-radius)] p-1 text-[color:var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[color:var(--status-error)] disabled:opacity-50"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex items-center justify-between border-t border-[var(--border-default)] bg-[var(--surface-sunken)] px-3 py-1.5 text-[length:0.6875rem] text-[color:var(--text-secondary)]">
+              <span>
+                Menampilkan{" "}
+                <strong className="font-medium text-[color:var(--text-primary)]">
+                  {filtered.length}
+                </strong>{" "}
+                dari{" "}
+                <strong className="font-medium text-[color:var(--text-primary)]">
+                  {initialEmployees.length}
+                </strong>{" "}
+                baris
+              </span>
+            </div>
+          </>
         )}
       </div>
 
