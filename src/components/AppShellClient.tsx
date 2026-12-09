@@ -10,6 +10,8 @@ interface AppShellClientProps {
   userName: string;
   userRoles: string[];
   hasEmployeeProfile: boolean;
+  payrollPendingCount?: number;
+  payrollRevisionCount?: number;
   breadcrumb?: string;
   children: React.ReactNode;
 }
@@ -20,6 +22,8 @@ export function AppShellClient({
   userName,
   userRoles,
   hasEmployeeProfile,
+  payrollPendingCount = 0,
+  payrollRevisionCount = 0,
   breadcrumb,
   children,
 }: AppShellClientProps) {
@@ -45,6 +49,8 @@ export function AppShellClient({
           userName={userName}
           userRoles={userRoles}
           hasEmployeeProfile={hasEmployeeProfile}
+          payrollPendingCount={payrollPendingCount}
+          payrollRevisionCount={payrollRevisionCount}
         />
       </div>
 
@@ -63,6 +69,8 @@ export function AppShellClient({
               userName={userName}
               userRoles={userRoles}
               hasEmployeeProfile={hasEmployeeProfile}
+              payrollPendingCount={payrollPendingCount}
+              payrollRevisionCount={payrollRevisionCount}
               onNavigate={() => setMobileMenuOpen(false)}
               onClose={() => setMobileMenuOpen(false)}
             />

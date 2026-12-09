@@ -8,7 +8,7 @@
     "build": "node ./node_modules/prisma/build/index.js generate && node ./node_modules/next/dist/bin/next build",
     "start": "node ./node_modules/next/dist/bin/next start",
     "typecheck": "node ./node_modules/typescript/bin/tsc --noEmit",
-    "test:payroll": "node ./node_modules/tsx/dist/cli.mjs --test src/lib/payroll-engine.test.ts",
+    "test:payroll": "node ./node_modules/tsx/dist/cli.mjs --test src/lib/payroll-engine.test.ts src/lib/payroll-verification.test.ts",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
     "db:generate": "node ./node_modules/prisma/build/index.js generate",

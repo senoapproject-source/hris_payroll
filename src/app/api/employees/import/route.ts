@@ -17,6 +17,7 @@ import {
   isValidNpwp,
   isValidOfficePhone,
 } from "@/lib/input-format";
+import { INITIAL_COMPENSATION_REASON } from "@/lib/payroll-verification";
 
 const VALID_PTKP = new Set([
   "TK0",
@@ -391,6 +392,12 @@ export async function POST(req: NextRequest) {
         const finalNik =
           row.nik || (await generateNextNik(tx, hireDate, session.id));
 
+        const parsedBaseSalary = parseExcelRupiah(row.base_salary);
+        const parsedAllowancePos = parseExcelRupiah(row.allowance_position);
+        const parsedAllowanceTr = parseExcelRupiah(row.allowance_transport);
+        const parsedAllowanceMeal = parseExcelRupiah(row.allowance_meal);
+        const now = new Date();
+
         const emp = await tx.employee.create({
           data: {
             nik: finalNik,
@@ -411,13 +418,34 @@ export async function POST(req: NextRequest) {
             bpjsTkNo: row.bpjs_tk_no
               ? encryptSensitive(row.bpjs_tk_no)
               : null,
-            baseSalary: parseExcelRupiah(row.base_salary),
-            allowancePosition: parseExcelRupiah(row.allowance_position),
-            allowanceTransport: parseExcelRupiah(row.allowance_transport),
-            allowanceMeal: parseExcelRupiah(row.allowance_meal),
+            baseSalary: parsedBaseSalary,
+            allowancePosition: parsedAllowancePos,
+            allowanceTransport: parsedAllowanceTr,
+            allowanceMeal: parsedAllowanceMeal,
             status: row.status,
+            payrollCheckStatus: "pending",
+            payrollChangedBy: session.id,
+            payrollChangedAt: now,
           },
         });
+
+        // Fase 13.2: Catat gaji awal impor Excel sebagai kompensasi pending
+        if (parsedBaseSalary !== null && parsedBaseSalary > 0n) {
+          await tx.employeeCompensation.create({
+            data: {
+              employeeId: emp.id,
+              effectiveFrom: hireDate,
+              baseSalary: parsedBaseSalary,
+              allowancePosition: parsedAllowancePos ?? 0n,
+              allowanceTransport: parsedAllowanceTr ?? 0n,
+              allowanceMeal: parsedAllowanceMeal ?? 0n,
+              allowanceOther: 0n,
+              reason: INITIAL_COMPENSATION_REASON,
+              status: "pending",
+              createdBy: session.id,
+            },
+          });
+        }
 
         if (row.contract_type === "PKWT" || row.contract_type === "PKWTT") {
           const cStartStr = row.contract_start_date || row.hire_date;

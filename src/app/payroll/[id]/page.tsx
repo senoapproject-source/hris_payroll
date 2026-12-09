@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { requireSession, hasAnyRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { evaluatePeriodVerification } from "@/lib/payroll-verification";
 import {
   PayrollDetailManager,
   type PayrollPeriodDetail,
@@ -65,6 +66,9 @@ export default async function PayrollDetailPage(props: {
                       ptkpStatus: true,
                       bpjsKesNo: true,
                       bpjsTkNo: true,
+                      payrollCheckStatus: true,
+                      payrollCheckNote: true,
+                      payrollChangedAt: true,
                     },
                   },
                   placement: {
@@ -176,6 +180,17 @@ export default async function PayrollDetailPage(props: {
     });
 
     const snapshot = latestRun.ruleSnapshot as { asOfDate?: string } | null;
+    const verificationSummary = evaluatePeriodVerification({
+      employees: latestRun.slips.map((s) => ({
+        id: s.employee.id.toString(),
+        nik: s.employee.nik,
+        fullName: s.employee.fullName,
+        payrollCheckStatus: s.employee.payrollCheckStatus,
+        payrollCheckNote: s.employee.payrollCheckNote,
+        payrollChangedAt: s.employee.payrollChangedAt,
+      })),
+      calculatedAt: latestRun.calculatedAt,
+    });
 
     serializedRun = {
       id: latestRun.id.toString(),
@@ -184,6 +199,7 @@ export default async function PayrollDetailPage(props: {
       calculatorName: latestRun.calculator.name,
       asOfDate: snapshot?.asOfDate ?? null,
       slips,
+      verificationSummary,
       approvals: latestRun.approvals.map((a) => ({
         id: a.id.toString(),
         step: a.step,

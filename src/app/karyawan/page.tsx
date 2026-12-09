@@ -98,6 +98,8 @@ export default async function EmployeesPage() {
         e.allowanceMeal !== null ? e.allowanceMeal.toString() : null,
       hireDate: e.hireDate.toISOString(),
       status: e.status,
+      payrollCheckStatus: e.payrollCheckStatus,
+      payrollCheckNote: e.payrollCheckNote,
       activePlacement: activePlacement
         ? {
             clientId: activePlacement.client.id.toString(),

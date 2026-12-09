@@ -1,6 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, User, Phone, Mail, Calendar } from "lucide-react";
+import {
+  ArrowLeft,
+  User,
+  Phone,
+  Mail,
+  Calendar,
+  AlertTriangle,
+  ClipboardCheck,
+} from "lucide-react";
 import { prisma } from "@/lib/db";
 import { hasAnyRole, requireSession } from "@/lib/auth";
 import { decryptSensitive, maskSensitive } from "@/lib/crypto";
@@ -22,6 +30,7 @@ export default async function EmployeeDetailPage({
   const session = await requireSession(["admin", "owner", "hr", "finance", "manajer"]);
   const canEdit = hasAnyRole(session, ["admin", "hr"]);
   const canApproveComp = hasAnyRole(session, ["admin", "finance", "owner"]);
+  const canRevealPayroll = hasAnyRole(session, ["admin", "hr", "finance", "owner"]);
 
   const { id: rawId } = await params;
   let employeeId: bigint;
@@ -52,6 +61,7 @@ export default async function EmployeeDetailPage({
           },
         },
         documents: { orderBy: { createdAt: "desc" } },
+        payrollChecker: { select: { name: true } },
       },
     }),
     prisma.client.findMany({
@@ -129,6 +139,19 @@ export default async function EmployeeDetailPage({
                   >
                     {emp.status}
                   </span>
+                  {emp.payrollCheckStatus === "verified" ? (
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                      Siap Payroll
+                    </span>
+                  ) : emp.payrollCheckStatus === "revision" ? (
+                    <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-700">
+                      Perlu Perbaikan HR
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                      Menunggu Cek Finance
+                    </span>
+                  )}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-4 text-xs text-zinc-500">
                   <span className="inline-flex items-center gap-1">
@@ -156,9 +179,50 @@ export default async function EmployeeDetailPage({
                   {emp.email}
                 </span>
               )}
+              {canApproveComp && emp.payrollCheckStatus !== "verified" && (
+                <Link
+                  href="/karyawan/verifikasi-payroll"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+                >
+                  <ClipboardCheck className="h-3.5 w-3.5" />
+                  Verifikasi Payroll
+                </Link>
+              )}
             </div>
           </div>
         </div>
+
+        {/* Fase 13.5: Banner catatan perbaikan dari Finance */}
+        {emp.payrollCheckStatus === "revision" && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+              <div className="space-y-1">
+                <div className="font-semibold">
+                  Perlu Perbaikan HR (Catatan dari Finance
+                  {emp.payrollChecker?.name ? ` — ${emp.payrollChecker.name}` : ""})
+                </div>
+                <p className="text-xs text-red-800">
+                  {emp.payrollCheckNote ||
+                    "Finance meminta perbaikan data payroll karyawan ini."}
+                </p>
+                <p className="text-[11px] text-red-700">
+                  Perbaiki data terkait (rekening bank, PTKP, NPWP, atau BPJS) melalui
+                  menu Edit Karyawan lalu klik <b>Simpan</b>. Status akan otomatis
+                  kembali ke antrean Finance.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {emp.payrollCheckStatus === "verified" && emp.payrollCheckedAt && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-2.5 text-xs text-emerald-800">
+            Data payroll terverifikasi (<b>Siap Payroll</b>)
+            {emp.payrollChecker?.name ? ` oleh ${emp.payrollChecker.name}` : ""} pada{" "}
+            {formatDateID(emp.payrollCheckedAt)}.
+          </div>
+        )}
 
         <EmployeeDetailManager
           employeeId={emp.id.toString()}
@@ -166,14 +230,14 @@ export default async function EmployeeDetailPage({
             ktpMasked: maskSensitive(ktpPlain, 4),
             ktpPlain: canEdit ? ktpPlain : null,
             npwpMasked: npwpPlain ? maskSensitive(npwpPlain, 4) : null,
-            npwpPlain: canEdit ? npwpPlain : null,
+            npwpPlain: canRevealPayroll ? npwpPlain : null,
             bankName: emp.bankName,
             bankAccountMasked: bankPlain ? maskSensitive(bankPlain, 4) : null,
-            bankAccountPlain: canEdit ? bankPlain : null,
+            bankAccountPlain: canRevealPayroll ? bankPlain : null,
             bpjsKesMasked: bpjsKesPlain ? maskSensitive(bpjsKesPlain, 4) : null,
-            bpjsKesPlain: canEdit ? bpjsKesPlain : null,
+            bpjsKesPlain: canRevealPayroll ? bpjsKesPlain : null,
             bpjsTkMasked: bpjsTkPlain ? maskSensitive(bpjsTkPlain, 4) : null,
-            bpjsTkPlain: canEdit ? bpjsTkPlain : null,
+            bpjsTkPlain: canRevealPayroll ? bpjsTkPlain : null,
           }}
           compensation={{
             baseSalary: emp.baseSalary !== null ? emp.baseSalary.toString() : null,
@@ -215,6 +279,7 @@ export default async function EmployeeDetailPage({
           canEdit={canEdit}
         />
 
+        <div id="riwayat-kompensasi">
         <EmployeeLifecyclePanel
           employeeId={emp.id.toString()}
           employeeStatus={emp.status}
@@ -271,6 +336,7 @@ export default async function EmployeeDetailPage({
           canEditHr={canEdit}
           canApproveComp={canApproveComp}
         />
+        </div>
       </div>
     </AppShell>
   );

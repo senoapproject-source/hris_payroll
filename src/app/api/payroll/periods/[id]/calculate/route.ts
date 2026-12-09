@@ -731,11 +731,23 @@ export async function POST(
       return run;
     });
 
+    const unverifiedEmployees = activePlacements
+      .filter((p) => p.employee.payrollCheckStatus !== "verified")
+      .map((p) => ({
+        id: p.employee.id.toString(),
+        nik: p.employee.nik,
+        fullName: p.employee.fullName,
+        status: p.employee.payrollCheckStatus,
+        note: p.employee.payrollCheckNote,
+      }));
+
     return NextResponse.json({
       data: {
         runId: createdRun.id.toString(),
         revisionNo: createdRun.revisionNo,
         employeeCount: calculatedSlips.length,
+        unverifiedCount: unverifiedEmployees.length,
+        unverifiedEmployees,
       },
     });
   } catch (err) {

@@ -16,7 +16,6 @@ import {
   Pencil,
 } from "lucide-react";
 import { daysUntil, formatDateID, formatRupiah } from "@/lib/format";
-import { onlyDigits } from "@/lib/input-format";
 
 export interface PlacementItem {
   id: string;
@@ -91,50 +90,6 @@ export function EmployeeDetailManager({
 }: EmployeeDetailManagerProps) {
   const router = useRouter();
   const [reveal, setReveal] = useState(false);
-
-  // Edit Paket Gaji
-  const [editingSalary, setEditingSalary] = useState(false);
-  const [salBase, setSalBase] = useState(compensation.baseSalary || "");
-  const [salPos, setSalPos] = useState(compensation.allowancePosition || "");
-  const [salTrans, setSalTrans] = useState(compensation.allowanceTransport || "");
-  const [salMeal, setSalMeal] = useState(compensation.allowanceMeal || "");
-  const [salSaving, setSalSaving] = useState(false);
-  const [salMsg, setSalMsg] = useState<{ type: "ok" | "err"; text: string } | null>(
-    null
-  );
-
-  async function saveSalary(e: FormEvent) {
-    e.preventDefault();
-    setSalMsg(null);
-    setSalSaving(true);
-    try {
-      const res = await fetch(`/api/employees/${employeeId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseSalary: salBase.trim() || null,
-          allowancePosition: salPos.trim() || null,
-          allowanceTransport: salTrans.trim() || null,
-          allowanceMeal: salMeal.trim() || null,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setSalMsg({
-          type: "err",
-          text: json.error || "Gagal menyimpan paket gaji.",
-        });
-      } else {
-        setEditingSalary(false);
-        setSalMsg({ type: "ok", text: "Paket gaji karyawan berhasil diperbarui." });
-        router.refresh();
-      }
-    } catch {
-      setSalMsg({ type: "err", text: "Gagal terhubung ke server." });
-    } finally {
-      setSalSaving(false);
-    }
-  }
 
   // Modal Penempatan
   const [placementModal, setPlacementModal] = useState(false);
@@ -259,7 +214,13 @@ export function EmployeeDetailManager({
     }
   }
 
-  const canReveal = Boolean(sensitive.ktpPlain);
+  const canReveal = Boolean(
+    sensitive.ktpPlain ||
+      sensitive.bankAccountPlain ||
+      sensitive.npwpPlain ||
+      sensitive.bpjsKesPlain ||
+      sensitive.bpjsTkPlain
+  );
 
   return (
     <div className="space-y-6">
@@ -272,115 +233,21 @@ export function EmployeeDetailManager({
               Paket Gaji Karyawan
             </h2>
             <p className="text-xs text-zinc-500">
-              Dipakai otomatis saat hitung payroll. Komponen yang kosong akan mengikuti Struktur Gaji default Client.
+              Dipakai otomatis saat hitung payroll. Perubahan gaji wajib diajukan melalui persetujuan Finance.
             </p>
           </div>
-          {canEdit && !editingSalary && (
-            <button
-              type="button"
-              onClick={() => {
-                setSalBase(compensation.baseSalary || "");
-                setSalPos(compensation.allowancePosition || "");
-                setSalTrans(compensation.allowanceTransport || "");
-                setSalMeal(compensation.allowanceMeal || "");
-                setSalMsg(null);
-                setEditingSalary(true);
-              }}
+          {canEdit && (
+            <a
+              href="#riwayat-kompensasi"
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
             >
               <Pencil className="h-3.5 w-3.5" />
-              Ubah Paket Gaji
-            </button>
+              Ajukan Perubahan Gaji
+            </a>
           )}
         </div>
 
-        {salMsg && (
-          <div
-            className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
-              salMsg.type === "ok"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : "border-red-200 bg-red-50 text-red-700"
-            }`}
-          >
-            {salMsg.text}
-          </div>
-        )}
-
-        {editingSalary ? (
-          <form onSubmit={saveSalary} className="mt-4 space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div>
-                <label className="block text-xs font-medium text-zinc-700">
-                  Gaji Pokok (Rp)
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={salBase}
-                  onChange={(e) => setSalBase(onlyDigits(e.target.value, 12))}
-                  placeholder="Ikut default client"
-                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 font-mono text-sm focus:border-zinc-900 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-zinc-700">
-                  Tunjangan Jabatan (Rp)
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={salPos}
-                  onChange={(e) => setSalPos(onlyDigits(e.target.value, 12))}
-                  placeholder="Kosong / khusus Lead"
-                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 font-mono text-sm focus:border-zinc-900 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-zinc-700">
-                  Tunjangan Transport (Rp)
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={salTrans}
-                  onChange={(e) => setSalTrans(onlyDigits(e.target.value, 12))}
-                  placeholder="Ikut default client"
-                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 font-mono text-sm focus:border-zinc-900 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-zinc-700">
-                  Tunjangan Makan (Rp)
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={salMeal}
-                  onChange={(e) => setSalMeal(onlyDigits(e.target.value, 12))}
-                  placeholder="Ikut default client"
-                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 font-mono text-sm focus:border-zinc-900 focus:outline-none"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditingSalary(false)}
-                className="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={salSaving}
-                className="rounded-lg bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
-              >
-                {salSaving ? "Menyimpan..." : "Simpan Paket Gaji"}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg bg-zinc-50 p-3">
               <div className="text-xs text-zinc-500">Gaji Pokok</div>
               <div className="mt-1 font-mono text-sm font-semibold text-zinc-900">
@@ -414,7 +281,6 @@ export function EmployeeDetailManager({
               </div>
             </div>
           </div>
-        )}
       </div>
 
       {/* Data Sensitif Terenkripsi */}

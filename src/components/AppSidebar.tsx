@@ -20,6 +20,7 @@ import {
   Clock,
   WalletCards,
   ShieldCheck,
+  ClipboardCheck,
   BookOpen,
   X,
 } from "lucide-react";
@@ -30,6 +31,8 @@ interface SidebarProps {
   userName: string;
   userRoles: string[];
   hasEmployeeProfile?: boolean;
+  payrollPendingCount?: number;
+  payrollRevisionCount?: number;
   onNavigate?: () => void;
   onClose?: () => void;
 }
@@ -39,6 +42,7 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
+  badgeTone?: "default" | "amber" | "red";
   roles?: string[];
 }
 
@@ -92,6 +96,12 @@ const MAIN_NAV: NavItem[] = [
 ];
 
 const FINANCE_NAV: NavItem[] = [
+  {
+    label: "Verifikasi Payroll",
+    href: "/karyawan/verifikasi-payroll",
+    icon: ClipboardCheck,
+    roles: ["admin", "owner", "finance", "hr"],
+  },
   {
     label: "Payroll",
     href: "/payroll",
@@ -166,6 +176,8 @@ export function AppSidebar({
   userName,
   userRoles,
   hasEmployeeProfile = false,
+  payrollPendingCount = 0,
+  payrollRevisionCount = 0,
   onNavigate,
   onClose,
 }: SidebarProps) {
@@ -202,7 +214,28 @@ export function AppSidebar({
           const isActive =
             item.href === "/"
               ? pathname === "/"
-              : pathname === item.href || pathname.startsWith(`${item.href}/`);
+              : item.href === "/karyawan"
+                ? pathname === "/karyawan" ||
+                  (pathname.startsWith("/karyawan/") &&
+                    !pathname.startsWith("/karyawan/verifikasi-payroll"))
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+          let dynamicBadge = item.badge;
+          let dynamicTone: "default" | "amber" | "red" = item.badgeTone || "default";
+          if (
+            item.href === "/karyawan/verifikasi-payroll" &&
+            payrollPendingCount > 0
+          ) {
+            dynamicBadge = String(payrollPendingCount);
+            dynamicTone = "amber";
+          } else if (
+            item.href === "/karyawan" &&
+            payrollRevisionCount > 0 &&
+            (userRoles.includes("hr") || userRoles.includes("admin"))
+          ) {
+            dynamicBadge = String(payrollRevisionCount);
+            dynamicTone = "red";
+          }
 
           return (
             <Link
@@ -219,15 +252,23 @@ export function AppSidebar({
                 <Icon className="h-4 w-4 shrink-0" />
                 <span>{item.label}</span>
               </span>
-              {item.badge && (
+              {dynamicBadge && (
                 <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                    isActive
-                      ? "bg-zinc-700 text-zinc-200"
-                      : "bg-zinc-100 text-zinc-500"
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                    dynamicTone === "amber"
+                      ? isActive
+                        ? "bg-amber-400 text-zinc-950"
+                        : "bg-amber-100 text-amber-800"
+                      : dynamicTone === "red"
+                        ? isActive
+                          ? "bg-red-500 text-white"
+                          : "bg-red-100 text-red-700"
+                        : isActive
+                          ? "bg-zinc-700 text-zinc-200"
+                          : "bg-zinc-100 text-zinc-500"
                   }`}
                 >
-                  {item.badge}
+                  {dynamicBadge}
                 </span>
               )}
             </Link>

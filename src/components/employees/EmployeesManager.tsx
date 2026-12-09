@@ -43,6 +43,8 @@ export interface EmployeeListItem {
   allowanceMeal: string | null;
   hireDate: string;
   status: string;
+  payrollCheckStatus: string;
+  payrollCheckNote?: string | null;
   activePlacement: {
     clientId: string;
     clientCode: string;
@@ -152,6 +154,9 @@ export function EmployeesManager({
   const [tab, setTab] = useState<TabKey>("all");
   const [clientFilter, setClientFilter] = useState<string>("all");
   const [bpjsFilter, setBpjsFilter] = useState<"all" | "lengkap" | "belum">("all");
+  const [payrollFilter, setPayrollFilter] = useState<
+    "all" | "pending" | "revision" | "verified"
+  >("all");
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -215,6 +220,9 @@ export function EmployeesManager({
 
     if (bpjsFilter === "lengkap" && !isBpjsComplete(e)) return false;
     if (bpjsFilter === "belum" && isBpjsComplete(e)) return false;
+    if (payrollFilter !== "all" && e.payrollCheckStatus !== payrollFilter) {
+      return false;
+    }
 
     if (!search.trim()) return true;
     const q = search.toLowerCase();
@@ -287,15 +295,15 @@ export function EmployeesManager({
         email: form.email || null,
         bankName: form.bankName || null,
         ptkpStatus: form.ptkpStatus,
-        baseSalary: form.baseSalary.trim() || null,
-        allowancePosition: form.allowancePosition.trim() || null,
-        allowanceTransport: form.allowanceTransport.trim() || null,
-        allowanceMeal: form.allowanceMeal.trim() || null,
         hireDate: form.hireDate,
         status: form.status,
       };
 
       if (!editingId) {
+        payload.baseSalary = form.baseSalary.trim() || null;
+        payload.allowancePosition = form.allowancePosition.trim() || null;
+        payload.allowanceTransport = form.allowanceTransport.trim() || null;
+        payload.allowanceMeal = form.allowanceMeal.trim() || null;
         payload.ktpNumber = form.ktpNumber;
         payload.npwp = form.npwp || null;
         payload.bankAccountNo = form.bankAccountNo || null;
@@ -514,6 +522,21 @@ export function EmployeesManager({
               <option value="lengkap">BPJS Lengkap</option>
               <option value="belum">BPJS Belum Lengkap</option>
             </select>
+
+            <select
+              value={payrollFilter}
+              onChange={(e) =>
+                setPayrollFilter(
+                  e.target.value as "all" | "pending" | "revision" | "verified"
+                )
+              }
+              className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 focus:border-zinc-900 focus:outline-none"
+            >
+              <option value="all">Verifikasi Payroll: Semua</option>
+              <option value="pending">Menunggu Cek Finance</option>
+              <option value="revision">Perlu Perbaikan HR</option>
+              <option value="verified">Siap Payroll</option>
+            </select>
           </div>
 
           <div className="relative w-full sm:w-72">
@@ -551,6 +574,7 @@ export function EmployeesManager({
                   <th className="px-4 py-3">Jabatan</th>
                   <th className="px-4 py-3">Kontrak Berakhir</th>
                   <th className="px-4 py-3">BPJS</th>
+                  <th className="px-4 py-3">Cek Payroll</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
@@ -629,6 +653,24 @@ export function EmployeesManager({
                         ) : (
                           <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
                             Belum lengkap
+                          </span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        {emp.payrollCheckStatus === "verified" ? (
+                          <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                            Siap Payroll
+                          </span>
+                        ) : emp.payrollCheckStatus === "revision" ? (
+                          <span
+                            title={emp.payrollCheckNote || "Perlu perbaikan HR"}
+                            className="inline-flex rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700"
+                          >
+                            Perlu Perbaikan HR
+                          </span>
+                        ) : (
+                          <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                            Menunggu Cek Finance
                           </span>
                         )}
                       </td>
@@ -1030,6 +1072,24 @@ export function EmployeesManager({
                 </div>
               </div>
 
+              {editingId ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                  <div className="text-xs font-semibold text-amber-900">
+                    Perubahan Gaji Pokok &amp; Tunjangan
+                  </div>
+                  <p className="mt-1 text-xs text-amber-800">
+                    Untuk menjaga pemisahan tugas (SoD), perubahan gaji tidak dapat
+                    dilakukan langsung di form edit profil. Buka halaman{" "}
+                    <Link
+                      href={`/karyawan/${editingId}`}
+                      className="font-semibold underline"
+                    >
+                      Detail Karyawan → Ajukan Perubahan Gaji
+                    </Link>{" "}
+                    agar melalui persetujuan Finance.
+                  </p>
+                </div>
+              ) : (
               <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4">
                 <div className="mb-3">
                   <div className="text-xs font-semibold text-zinc-900">
@@ -1114,6 +1174,7 @@ export function EmployeesManager({
                   </div>
                 </div>
               </div>
+              )}
 
               {!editingId && (
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4">

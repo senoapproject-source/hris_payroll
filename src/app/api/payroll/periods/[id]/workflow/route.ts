@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { getSession, hasAnyRole } from "@/lib/auth";
 import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
+import { evaluatePeriodVerification } from "@/lib/payroll-verification";
 import { postJournalEntry } from "@/lib/accounting";
 import {
   getPublicAppUrl,
@@ -132,6 +133,70 @@ export async function POST(
               "Pemisahan Tugas (SoD): Pengguna yang menyetujui Review HR tidak boleh merangkap menyetujui tahap Finance.",
           },
           { status: 403 }
+        );
+      }
+
+      // Fase 13.4: Pastikan semua karyawan dalam periode sudah Siap Payroll & data tidak berubah setelah dihitung
+      const runSlips = await prisma.payrollSlip.findMany({
+        where: { runId: latestRun.id },
+        select: {
+          employee: {
+            select: {
+              id: true,
+              nik: true,
+              fullName: true,
+              payrollCheckStatus: true,
+              payrollCheckNote: true,
+              payrollChangedAt: true,
+            },
+          },
+        },
+      });
+      const checkEval = evaluatePeriodVerification({
+        employees: runSlips.map((s) => ({
+          id: s.employee.id.toString(),
+          nik: s.employee.nik,
+          fullName: s.employee.fullName,
+          payrollCheckStatus: s.employee.payrollCheckStatus,
+          payrollCheckNote: s.employee.payrollCheckNote,
+          payrollChangedAt: s.employee.payrollChangedAt,
+        })),
+        calculatedAt: latestRun.calculatedAt,
+      });
+
+      if (checkEval.unverifiedEmployees.length > 0) {
+        const previewNames = checkEval.unverifiedEmployees
+          .slice(0, 3)
+          .map((e) => e.fullName)
+          .join(", ");
+        const extra =
+          checkEval.unverifiedEmployees.length > 3
+            ? ` (+${checkEval.unverifiedEmployees.length - 3} lainnya)`
+            : "";
+        return NextResponse.json(
+          {
+            error: `Persetujuan Finance ditolak: ${checkEval.unverifiedEmployees.length} karyawan belum Siap Payroll (${previewNames}${extra}). Selesaikan di menu Verifikasi Payroll terlebih dahulu.`,
+            unverifiedEmployees: checkEval.unverifiedEmployees,
+          },
+          { status: 409 }
+        );
+      }
+
+      if (checkEval.needsRecalculation) {
+        const previewNames = checkEval.staleEmployees
+          .slice(0, 3)
+          .map((e) => e.fullName)
+          .join(", ");
+        const extra =
+          checkEval.staleEmployees.length > 3
+            ? ` (+${checkEval.staleEmployees.length - 3} lainnya)`
+            : "";
+        return NextResponse.json(
+          {
+            error: `Data payroll ${checkEval.staleEmployees.length} karyawan (${previewNames}${extra}) berubah setelah periode dihitung. Harap jalankan Hitung Ulang terlebih dahulu.`,
+            staleEmployees: checkEval.staleEmployees,
+          },
+          { status: 409 }
         );
       }
     } else if (action === "lock") {

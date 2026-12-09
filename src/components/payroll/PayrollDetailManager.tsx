@@ -109,6 +109,23 @@ export interface PayrollPeriodDetail {
     calculatorName: string;
     asOfDate: string | null;
     slips: SlipRow[];
+    verificationSummary?: {
+      unverifiedEmployees: Array<{
+        id: string;
+        nik: string;
+        fullName: string;
+        status: string;
+        note: string | null;
+      }>;
+      staleEmployees: Array<{
+        id: string;
+        nik: string;
+        fullName: string;
+        changedAt: string;
+      }>;
+      needsRecalculation: boolean;
+      canFinanceApprove: boolean;
+    };
     approvals: ApprovalItem[];
   } | null;
 }
@@ -450,9 +467,20 @@ export function PayrollDetailManager({ period, userRoles }: Props) {
           {period.status === "hr_reviewed" && isFinance && (
             <button
               type="button"
-              disabled={busyAction !== null}
+              disabled={
+                busyAction !== null ||
+                (period.latestRun?.verificationSummary
+                  ? !period.latestRun.verificationSummary.canFinanceApprove
+                  : false)
+              }
+              title={
+                period.latestRun?.verificationSummary &&
+                !period.latestRun.verificationSummary.canFinanceApprove
+                  ? "Terkunci: selesaikan verifikasi payroll karyawan atau hitung ulang terlebih dahulu."
+                  : undefined
+              }
               onClick={() => handleWorkflow("finance_approve")}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-zinc-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
               {busyAction === "finance_approve"
@@ -513,6 +541,71 @@ export function PayrollDetailManager({ period, userRoles }: Props) {
           {feedback.text}
         </div>
       )}
+
+      {/* Fase 13.4: Peringatan karyawan belum Siap Payroll */}
+      {period.status !== "locked" &&
+        period.latestRun?.verificationSummary &&
+        period.latestRun.verificationSummary.unverifiedEmployees.length > 0 && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="font-semibold">
+                {period.latestRun.verificationSummary.unverifiedEmployees.length}{" "}
+                karyawan belum Siap Payroll — tombol Setujui Finance terkunci
+                sampai seluruhnya diverifikasi.
+              </div>
+              <Link
+                href="/karyawan/verifikasi-payroll"
+                className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+              >
+                Buka Verifikasi Payroll
+              </Link>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {period.latestRun.verificationSummary.unverifiedEmployees.map(
+                (emp) => (
+                  <Link
+                    key={emp.id}
+                    href={`/karyawan/${emp.id}`}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium hover:underline ${
+                      emp.status === "revision"
+                        ? "bg-red-100 text-red-800"
+                        : "bg-amber-100 text-amber-900"
+                    }`}
+                  >
+                    <span>
+                      {emp.fullName} ({emp.nik})
+                    </span>
+                    <span>
+                      ·{" "}
+                      {emp.status === "revision"
+                        ? "Perlu Perbaikan HR"
+                        : "Menunggu Cek Finance"}
+                    </span>
+                  </Link>
+                )
+              )}
+            </div>
+          </div>
+        )}
+
+      {/* Fase 13.4: Peringatan data payroll berubah setelah dihitung */}
+      {period.status !== "locked" &&
+        period.latestRun?.verificationSummary?.needsRecalculation && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-900">
+            <div className="font-semibold">
+              Data payroll berubah setelah periode dihitung — harap klik Hitung
+              Ulang (Revisi)
+            </div>
+            <p className="mt-1 text-red-800">
+              Data rekening/PTKP/NPWP/BPJS untuk{" "}
+              {period.latestRun.verificationSummary.staleEmployees
+                .map((e) => `${e.fullName} (${e.nik})`)
+                .join(", ")}{" "}
+              berubah setelah payroll terakhir dihitung. Jalankan Hitung Ulang
+              agar slip memakai data terbaru sebelum Finance menyetujui.
+            </p>
+          </div>
+        )}
 
       {/* Prerequisite Warning */}
       {period.status === "draft" &&

@@ -6,6 +6,7 @@ import { assertWritableLicense } from "@/lib/license";
 import { recordAuditLog } from "@/lib/audit";
 import { decryptSensitive, encryptSensitive, maskSensitive } from "@/lib/crypto";
 import { getCompanyProfile } from "@/lib/company";
+import { Prisma } from "@prisma/client";
 import {
   isValidBankAccount,
   isValidBpjsKes,
@@ -14,6 +15,11 @@ import {
   isValidNpwp,
   isValidOfficePhone,
 } from "@/lib/input-format";
+import {
+  computePayrollFieldDiff,
+  hasDirectSalaryEdit,
+  resolveNextPayrollCheckState,
+} from "@/lib/payroll-verification";
 
 const updateEmployeeSchema = z.object({
   fullName: z.string().trim().min(2).max(160).optional(),
@@ -87,23 +93,12 @@ const updateEmployeeSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
-  baseSalary: z.union([z.string(), z.number()]).optional().nullable(),
-  allowancePosition: z.union([z.string(), z.number()]).optional().nullable(),
-  allowanceTransport: z.union([z.string(), z.number()]).optional().nullable(),
-  allowanceMeal: z.union([z.string(), z.number()]).optional().nullable(),
   managerId: z.string().optional().nullable(),
   department: z.string().trim().max(80).optional().nullable(),
   emergencyContactName: z.string().trim().max(120).optional().nullable(),
   emergencyContactPhone: z.string().trim().max(30).optional().nullable(),
   status: z.enum(["aktif", "nonaktif", "resign"]).optional(),
 });
-
-function parseOptionalRupiah(val: string | number | null | undefined): bigint | null {
-  if (val === null || val === undefined) return null;
-  const cleaned = String(val).replace(/[^\d]/g, "").trim();
-  if (!cleaned) return null;
-  return BigInt(cleaned);
-}
 
 function parseId(raw: string): bigint | null {
   try {
@@ -140,6 +135,8 @@ export async function GET(
       },
       employmentContracts: { orderBy: { startDate: "desc" } },
       positionHistory: { orderBy: { effectiveDate: "desc" } },
+      payrollChecker: { select: { name: true } },
+      payrollChanger: { select: { name: true } },
     },
   });
 
@@ -147,7 +144,8 @@ export async function GET(
     return NextResponse.json({ error: "Karyawan tidak ditemukan." }, { status: 404 });
   }
 
-  const canReveal = hasAnyRole(session, ["admin", "hr"]);
+  const canRevealKtp = hasAnyRole(session, ["admin", "hr"]);
+  const canRevealPayroll = hasAnyRole(session, ["admin", "hr", "finance", "owner"]);
   const ktpPlain = decryptSensitive(emp.ktpNumber);
   const npwpPlain = emp.npwp ? decryptSensitive(emp.npwp) : null;
   const bankPlain = emp.bankAccountNo ? decryptSensitive(emp.bankAccountNo) : null;
@@ -160,15 +158,15 @@ export async function GET(
       nik: emp.nik,
       fullName: emp.fullName,
       ktpMasked: maskSensitive(ktpPlain, 4),
-      ktpNumber: canReveal ? ktpPlain : null,
+      ktpNumber: canRevealKtp ? ktpPlain : null,
       npwpMasked: npwpPlain ? maskSensitive(npwpPlain, 4) : null,
-      npwp: canReveal ? npwpPlain : null,
+      npwp: canRevealPayroll ? npwpPlain : null,
       bankAccountMasked: bankPlain ? maskSensitive(bankPlain, 4) : null,
-      bankAccountNo: canReveal ? bankPlain : null,
+      bankAccountNo: canRevealPayroll ? bankPlain : null,
       bpjsKesMasked: bpjsKesPlain ? maskSensitive(bpjsKesPlain, 4) : null,
-      bpjsKesNo: canReveal ? bpjsKesPlain : null,
+      bpjsKesNo: canRevealPayroll ? bpjsKesPlain : null,
       bpjsTkMasked: bpjsTkPlain ? maskSensitive(bpjsTkPlain, 4) : null,
-      bpjsTkNo: canReveal ? bpjsTkPlain : null,
+      bpjsTkNo: canRevealPayroll ? bpjsTkPlain : null,
       birthDate: emp.birthDate?.toISOString() || null,
       birthPlace: emp.birthPlace,
       address: emp.address,
@@ -191,6 +189,13 @@ export async function GET(
       emergencyContactName: emp.emergencyContactName || null,
       emergencyContactPhone: emp.emergencyContactPhone || null,
       status: emp.status,
+      payrollCheckStatus: emp.payrollCheckStatus,
+      payrollCheckedAt: emp.payrollCheckedAt?.toISOString() || null,
+      payrollCheckerName: emp.payrollChecker?.name || null,
+      payrollCheckNote: emp.payrollCheckNote || null,
+      payrollChangedAt: emp.payrollChangedAt?.toISOString() || null,
+      payrollChangerName: emp.payrollChanger?.name || null,
+      payrollDiff: emp.payrollDiffJson || null,
     },
   });
 }
@@ -219,6 +224,16 @@ export async function PATCH(
   try {
     await assertWritableLicense();
     const body = await req.json();
+    if (body && typeof body === "object" && hasDirectSalaryEdit(body as Record<string, unknown>)) {
+      return NextResponse.json(
+        {
+          error:
+            "Perubahan gaji pokok atau tunjangan tidak boleh dilakukan langsung di profil karyawan. Gunakan fitur Ajukan Perubahan Gaji agar melalui persetujuan Finance.",
+        },
+        { status: 400 }
+      );
+    }
+
     const parsed = updateEmployeeSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -292,7 +307,51 @@ export async function PATCH(
       req.headers.get("x-real-ip") ||
       null;
 
+    // Fase 13.2: Deteksi perubahan field sensitif payroll (nilai lama -> nilai baru)
+    const beforeBankPlain = before.bankAccountNo ? decryptSensitive(before.bankAccountNo) : null;
+    const beforeNpwpPlain = before.npwp ? decryptSensitive(before.npwp) : null;
+    const beforeBpjsKesPlain = before.bpjsKesNo ? decryptSensitive(before.bpjsKesNo) : null;
+    const beforeBpjsTkPlain = before.bpjsTkNo ? decryptSensitive(before.bpjsTkNo) : null;
+
+    const afterPayrollSnap = {
+      bankName:
+        parsed.data.bankName !== undefined ? parsed.data.bankName || null : before.bankName,
+      bankAccountNo:
+        parsed.data.bankAccountNo !== undefined && parsed.data.bankAccountNo !== ""
+          ? parsed.data.bankAccountNo || null
+          : beforeBankPlain,
+      ptkpStatus:
+        parsed.data.ptkpStatus !== undefined ? parsed.data.ptkpStatus : before.ptkpStatus,
+      npwp:
+        parsed.data.npwp !== undefined ? parsed.data.npwp || null : beforeNpwpPlain,
+      bpjsKesNo:
+        parsed.data.bpjsKesNo !== undefined && parsed.data.bpjsKesNo !== ""
+          ? parsed.data.bpjsKesNo || null
+          : beforeBpjsKesPlain,
+      bpjsTkNo:
+        parsed.data.bpjsTkNo !== undefined && parsed.data.bpjsTkNo !== ""
+          ? parsed.data.bpjsTkNo || null
+          : beforeBpjsTkPlain,
+    };
+
+    const payrollDiff = computePayrollFieldDiff(
+      {
+        bankName: before.bankName,
+        bankAccountNo: beforeBankPlain,
+        ptkpStatus: before.ptkpStatus,
+        npwp: beforeNpwpPlain,
+        bpjsKesNo: beforeBpjsKesPlain,
+        bpjsTkNo: beforeBpjsTkPlain,
+      },
+      afterPayrollSnap
+    );
+    const nextCheckState = resolveNextPayrollCheckState(
+      before.payrollCheckStatus,
+      payrollDiff
+    );
+
     const updated = await prisma.$transaction(async (tx) => {
+      const now = new Date();
       const emp = await tx.employee.update({
         where: { id },
         data: {
@@ -361,26 +420,6 @@ export async function PATCH(
           ...(parsed.data.hireDate !== undefined
             ? { hireDate: new Date(`${parsed.data.hireDate}T00:00:00.000Z`) }
             : {}),
-          ...(parsed.data.baseSalary !== undefined
-            ? { baseSalary: parseOptionalRupiah(parsed.data.baseSalary) }
-            : {}),
-          ...(parsed.data.allowancePosition !== undefined
-            ? {
-                allowancePosition: parseOptionalRupiah(
-                  parsed.data.allowancePosition
-                ),
-              }
-            : {}),
-          ...(parsed.data.allowanceTransport !== undefined
-            ? {
-                allowanceTransport: parseOptionalRupiah(
-                  parsed.data.allowanceTransport
-                ),
-              }
-            : {}),
-          ...(parsed.data.allowanceMeal !== undefined
-            ? { allowanceMeal: parseOptionalRupiah(parsed.data.allowanceMeal) }
-            : {}),
           ...(parsed.data.managerId !== undefined
             ? {
                 managerId:
@@ -402,6 +441,17 @@ export async function PATCH(
             : {}),
           ...(parsed.data.status !== undefined
             ? { status: parsed.data.status }
+            : {}),
+          ...(nextCheckState.triggered
+            ? {
+                payrollCheckStatus: nextCheckState.nextStatus,
+                payrollCheckNote: nextCheckState.clearNote ? null : before.payrollCheckNote,
+                payrollChangedBy: session.id,
+                payrollChangedAt: now,
+                ...(Object.keys(payrollDiff).length > 0
+                  ? { payrollDiffJson: payrollDiff as unknown as Prisma.InputJsonValue }
+                  : {}),
+              }
             : {}),
         },
       });
@@ -452,6 +502,8 @@ export async function PATCH(
         nik: updated.nik,
         fullName: updated.fullName,
         status: updated.status,
+        payrollCheckStatus: updated.payrollCheckStatus,
+        payrollCheckReset: nextCheckState.triggered,
       },
     });
   } catch (err) {

@@ -25,6 +25,7 @@ import {
   isValidNpwp,
   isValidOfficePhone,
 } from "@/lib/input-format";
+import { INITIAL_COMPENSATION_REASON } from "@/lib/payroll-verification";
 
 const PTKP_OPTIONS = [
   "TK0",
@@ -170,11 +171,15 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim();
   const status = searchParams.get("status")?.trim();
+  const payrollCheckStatus = searchParams.get("payrollCheckStatus")?.trim();
 
   const employees = await prisma.employee.findMany({
     where: {
       deletedAt: null,
       ...(status && status !== "all" ? { status } : {}),
+      ...(payrollCheckStatus && payrollCheckStatus !== "all"
+        ? { payrollCheckStatus }
+        : {}),
       ...(q
         ? {
             OR: [
@@ -215,6 +220,9 @@ export async function GET(req: NextRequest) {
         hasBpjsTk: Boolean(e.bpjsTkNo),
         hireDate: e.hireDate.toISOString(),
         status: e.status,
+        payrollCheckStatus: e.payrollCheckStatus,
+        payrollCheckNote: e.payrollCheckNote,
+        payrollCheckedAt: e.payrollCheckedAt?.toISOString() || null,
         activePlacement: activePlacement
           ? {
               id: activePlacement.id.toString(),
@@ -343,6 +351,12 @@ export async function POST(req: NextRequest) {
       const finalNik =
         manualNik || (await generateNextNik(tx, hireDate, session.id));
 
+      const parsedBaseSalary = parseOptionalRupiah(parsed.data.baseSalary);
+      const parsedAllowancePos = parseOptionalRupiah(parsed.data.allowancePosition);
+      const parsedAllowanceTr = parseOptionalRupiah(parsed.data.allowanceTransport);
+      const parsedAllowanceMeal = parseOptionalRupiah(parsed.data.allowanceMeal);
+      const now = new Date();
+
       const emp = await tx.employee.create({
         data: {
           nik: finalNik,
@@ -367,14 +381,35 @@ export async function POST(req: NextRequest) {
           bpjsTkNo: parsed.data.bpjsTkNo
             ? encryptSensitive(parsed.data.bpjsTkNo)
             : null,
-          baseSalary: parseOptionalRupiah(parsed.data.baseSalary),
-          allowancePosition: parseOptionalRupiah(parsed.data.allowancePosition),
-          allowanceTransport: parseOptionalRupiah(parsed.data.allowanceTransport),
-          allowanceMeal: parseOptionalRupiah(parsed.data.allowanceMeal),
+          baseSalary: parsedBaseSalary,
+          allowancePosition: parsedAllowancePos,
+          allowanceTransport: parsedAllowanceTr,
+          allowanceMeal: parsedAllowanceMeal,
           hireDate,
           status: parsed.data.status,
+          payrollCheckStatus: "pending",
+          payrollChangedBy: session.id,
+          payrollChangedAt: now,
         },
       });
+
+      // Fase 13.2: Catat gaji awal sebagai kompensasi pending agar ikut disetujui saat Finance klik "Data Benar"
+      if (parsedBaseSalary !== null && parsedBaseSalary > 0n) {
+        await tx.employeeCompensation.create({
+          data: {
+            employeeId: emp.id,
+            effectiveFrom: hireDate,
+            baseSalary: parsedBaseSalary,
+            allowancePosition: parsedAllowancePos ?? 0n,
+            allowanceTransport: parsedAllowanceTr ?? 0n,
+            allowanceMeal: parsedAllowanceMeal ?? 0n,
+            allowanceOther: 0n,
+            reason: INITIAL_COMPENSATION_REASON,
+            status: "pending",
+            createdBy: session.id,
+          },
+        });
+      }
 
       await recordAuditLog(
         {
